@@ -295,7 +295,7 @@ What these established:
 - **The card's three sizes, from the app's code:** closed = the slim bar with only the three places (`cardBase` 116, used while walking), half = the one line and the places (64; the default at the chowk and on the shelf), full = the card slid up (the `sheet` spring: tap, drag or flick). The card never fades: it only changes size and slides.
 - **Rule: 3D is free.** You can turn the chowk and every shape a full 360°, with no clamps and no spring back, and the dust answers your finger. Let people play with it.
 - **The chowk is for play.** Tapping or dragging it only moves the dust. A flick keeps it turning. Only the "enter the chowk" pill walks you in.
-- **The shelf dot has a job: it is "next".** A soft orange ring breathes out from it. Tap it and it swells as the next story gathers (orange = you + what matters).
+- **The dot is you (1.1 g, replaces the shelf dot as "next" from f):** when you swipe, the story pours into the dot and the next one grows out of it. Hold the dot for about a second and the story pours into you and is kept: it gets an orange "kept" on its meta line, and the you tab warms. Orange = yours.
 - **The back sign moves like the app's `go()`:** the old line fades and slides away in .5 s, and the new one arrives at 700 ms. The top line stays on through the gate instead of blinking out. Walking back out goes through the gate.
 - **GPT's corner controls stay:** sound in the top-left on every screen; skip only during the ceremony. The top line is ink, not grey.
 
