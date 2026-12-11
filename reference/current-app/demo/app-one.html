@@ -1,0 +1,1585 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="orange chowk">
+<title>orange chowk app</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500&display=swap" rel="stylesheet">
+<style>
+/* people side · the app prototype (5 dec): home and a gathering's page as ONE app on ONE engine. you move between them,
+   the dust morphs ring -> arch, and what you do on one shows on the other (one DATA, one entry).
+   built from people-home.html + people-gathering.html. */
+/* a gathering's page (design, 5 dec). the design lab's redesign 4 applied to the gathering page, built like home:
+   - the engine is shared: oc-people.js (the dust's arch, the card's light, slide, tap, your pass). no copy of it here.
+   - the words come from ONE function, gatheringView(data), that turns who you are + your seat state into the screen.
+   - the data is one object, DATA, shaped like the app's tables (people + person_roles, gatherings with its words and
+     questions JSON, entries.state + answers). port: GET /api/gatherings/:id/me and commit() -> POST /api/gatherings/:id/entry
+     (proposed names). sample names and dates.
+   - the page follows raghu's template: head, topic, who, why, when, where, who it's for, partners. never a seat count. */
+/* people side · home (design, 5 dec). the design lab's redesign 4 applied to our home section, wired the way the app is built:
+   - the engine is shared: oc-people.js (dust shapes, the card's light, slide, tap, your pass). no copy of it here.
+   - the words come from ONE function, homeView(data), that turns a person's seat state into the screen. every state of the
+     home section (nothing yet · asked · invited · you're in · not this time · came) is the same page with different data.
+   - the data is one object, DATA, shaped like the app's tables (people, person_roles, gatherings, entries.state).
+     app/tools/port.mjs swaps it for GET /api/me/home and commit() for POST /api/me/entry. sample names and dates. */
+:root{  --c:255,246,238;--g:#000;--title:#FFF6EE;--sec:rgba(244,238,232,.56);--faint:rgba(244,238,232,.32);
+  --verm:#FF5A1F;
+  --t-title:300 30px/1.12 Outfit,system-ui,sans-serif;--tr-title:-.025em;--tr-label:.01em;
+  --soft:cubic-bezier(.4,0,.2,1);--glide:cubic-bezier(.65,0,.35,1)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0b0b0b;color:var(--title);font-family:Outfit,system-ui,sans-serif;font-weight:300;-webkit-font-smoothing:antialiased}
+body{display:flex;flex-direction:column;align-items:center;overflow:hidden;touch-action:pan-x pan-y}
+b{font-weight:500}
+
+/* the phone */
+/* LAYOUT v2 (6 dec): the app fills the phone. no 390 x 844 frame, no scaling. the layout solver (bottom of the script)
+   sets these from the phone: --st/--sb safe areas, --ct the card's top, --cx/--cw the card's column, --oy where the
+   picture's design origin sits, --pt the picture's top. see claude/design/home-rules/LAYOUT.md */
+:root{--st:0px;--sb:0px;--ct:620px;--cx:0px;--cw:390px;--oy:0px;--pt:84px}
+.ph{position:fixed;inset:0;overflow:hidden;background:var(--g);isolation:isolate;-webkit-user-select:none;user-select:none}
+#dust{position:absolute;left:0;top:0;z-index:1;transition:opacity .45s var(--soft)}
+#fx{position:absolute;left:0;top:0;z-index:5;pointer-events:none}
+.mark{position:absolute;top:calc(var(--st) + 13px);left:0;right:0;text-align:center;font-size:13px;line-height:18px;letter-spacing:var(--tr-label);color:var(--sec);z-index:3}
+.words{position:absolute;left:24px;right:24px;text-align:center;z-index:3;transition:opacity .5s var(--soft)}
+.words h1{margin:0;font:var(--t-title);letter-spacing:var(--tr-title);color:var(--title)}
+.words p{margin:14px 0 0;font-size:17px;line-height:1.5;color:var(--sec)}
+.words .ln{margin-top:16px;font-size:13px;letter-spacing:var(--tr-label);color:var(--sec)}
+.words .ln span{color:var(--title)}
+.fade{opacity:0}
+
+/* the moment: the screen above the card goes quiet */
+.dim{position:absolute;left:0;right:0;top:0;height:var(--ct);background:var(--g);opacity:0;z-index:4;pointer-events:none;transition:opacity .6s var(--soft)}
+.dim.on{opacity:.55}
+
+/* the card: transparent; its only light is the orange dust drawn on #fx along its inner edge */
+.card{position:absolute;left:calc(var(--cx) + 8px);width:calc(var(--cw) - 16px);top:var(--ct);height:960px;touch-action:none;border-radius:46px;background:transparent;overflow:hidden;z-index:6}   /* its border is light, drawn on #fx (border()) */
+.grip{position:absolute;left:50%;top:10px;width:38px;height:5px;margin-left:-19px;border-radius:3px;background:rgba(var(--c),.42);transition:opacity .3s var(--soft)}
+/* the card's three sizes (5 dec, Raghu): rest = a slim bar with only the three places; ready = the full card, with the grip only when it opens; open = slid up */
+.card .grip{opacity:0}.card.opens .grip{opacity:1}
+.card .nav{transition:top .9s var(--soft)}.card.at-rest .nav{top:30px}
+.card.at-rest .meta,.card.at-rest .act{opacity:0!important;pointer-events:none}
+/* a card whose only thing is a plain link (no slide, no button): the link and the places, no date line */
+.card .act,.card .meta{transition:opacity .7s var(--soft),top .9s var(--soft)}.card.at-link .act{opacity:0!important;pointer-events:none}.card.at-link .meta{top:30px}.card.at-link .nav{top:84px}.pg-pill{display:inline-block;margin-top:24px;padding:11px 26px;border-radius:24px;font-size:15px;color:var(--title);text-decoration:none;border:1.3px dotted rgba(var(--c),.42)}
+.words .ln .out{color:var(--sec)}.words .ln .sep{font-style:normal}
+/* you: the top bar's trailing edge (Apple HIG): edit as a word, share as the share symbol drawn in dots, kept apart */
+.you-top{position:absolute;top:var(--st);right:max(14px,calc(50% - 181px));display:none;gap:8px;z-index:8}.you-top.on{display:flex}
+.you-top a{height:44px;min-width:44px;display:flex;align-items:center;justify-content:center;color:var(--title);font-size:15px;text-decoration:none}.you-top .yt-w{padding:0 8px}
+.you-top a:focus-visible{outline:1px solid rgba(var(--c),.5);border-radius:22px}
+.rings-hit{position:absolute;left:calc(50% - 100px);top:calc(var(--oy) + 200px);width:200px;height:200px;border-radius:50%;z-index:3;display:none;cursor:pointer}.rings-hit.on{display:block}
+.meta .ml{color:var(--title);cursor:pointer;text-decoration:none;font-size:15px}
+.words .mi{margin-top:12px;cursor:default}.words .mi+.ln{margin-top:8px}.words .mi:empty{display:none}
+.dim.soft{opacity:.35}
+/* the link-only card: one line (when · link) and the places */
+.ph.at-link .scroll{--sh:calc(var(--ct) + 64px)}
+.scroll{transition:height .9s var(--soft)}.ph.at-rest .scroll{--sh:calc(var(--ct) + 116px)}
+.meta,.status{position:absolute;left:0;right:0;top:34px;text-align:center;font-size:13px;letter-spacing:var(--tr-label);transition:opacity .45s var(--soft)}
+.meta{color:rgba(var(--c),.72)}
+.status{color:rgba(var(--c),.8);opacity:0;pointer-events:none}
+.status.on{opacity:1}
+.act{position:absolute;left:28px;right:28px;top:64px;height:58px;transition:opacity .5s var(--soft)}
+/* slide: a hairline pill; your dot rides in it. at the end it shrinks to a circle round the dot */
+/* its outline is drawn on #fx as a fine line of dots (see trackDots), so the box here has no border of its own */
+.track{position:absolute;left:0;right:0;top:0;bottom:0;border-radius:29px;display:flex;align-items:center;justify-content:center;padding-left:20px;font-size:17px;color:rgba(var(--c),.78);
+  transition:left .41s var(--glide),right .41s var(--glide)}
+.track.circle{left:130px;right:130px}
+#lbl{transition:opacity .3s var(--soft)}
+.thumb{position:absolute;left:6px;top:6px;width:46px;height:46px;border-radius:50%;cursor:grab;touch-action:none;outline:none}
+.thumb::after{content:"";position:absolute;left:16px;top:16px;width:14px;height:14px;border-radius:50%;background:var(--verm);transition:transform .3s var(--soft)}
+.thumb:active::after{transform:scale(1.12)}
+.thumb:focus-visible::after{box-shadow:0 0 0 3px var(--g),0 0 0 4px rgba(var(--c),.7)}
+.thumb:active{cursor:grabbing}
+/* a word button has the slide's layout: the same pill drawn as a fine line of dots, the word centred in it */
+.tap{all:unset;cursor:pointer;position:absolute;top:0;left:50%;height:58px;padding:0 34px;transform:translateX(-50%);white-space:nowrap;border-radius:29px;display:flex;align-items:center;justify-content:center;font-size:17px;color:var(--title);transition:opacity .5s var(--soft)}
+.tap:focus-visible{outline:1px solid rgba(var(--c),.5);outline-offset:-8px;border-radius:29px}
+/* not actions: plain words, no pill, no dust (Raghu: "i'm coming" is an action, "your pass" is not) */
+.lnk{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:17px;color:rgba(var(--c),.78);text-decoration:none}
+.hint{all:unset;position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:17px;color:rgba(var(--c),.78);cursor:grab}
+.hint:focus-visible{outline:1px solid rgba(var(--c),.5);outline-offset:-8px;border-radius:29px}
+/* your pass: slide the card up and it is there */
+.veil{position:absolute;inset:0;background:var(--g);opacity:0;z-index:4;pointer-events:none}
+.pass{position:absolute;left:0;right:0;top:92px;text-align:center;opacity:0;pointer-events:none}
+.pass h2{margin:0;font-weight:300;font-size:30px;letter-spacing:var(--tr-title);color:var(--title)}
+.pass h2 b{font-weight:500}
+.pass svg{display:block;margin:34px auto 0}
+.pass p{margin:30px 0 0;font-size:17px;line-height:1.5;color:var(--sec)}
+.pass small{display:block;margin-top:16px;font-size:13px;letter-spacing:var(--tr-label);color:rgba(var(--c),.5)}
+.nav{position:absolute;left:34px;right:34px;top:150px;display:flex;justify-content:space-between}
+.nav a{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:72px;font-size:13px;letter-spacing:var(--tr-label);color:rgba(var(--c),.42);text-decoration:none}
+.nav a[aria-current]{color:var(--title)}
+.nav svg circle{fill:rgba(var(--c),.42)}.nav a[aria-current] svg circle{fill:var(--title)}
+.nav a[aria-current] svg{filter:drop-shadow(0 0 3px rgba(255,90,31,.9)) drop-shadow(0 0 9px rgba(255,90,31,.5))}   /* the tab you're on glows orange */
+html,body{background:var(--g)}
+body{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow:hidden;touch-action:pan-x pan-y}
+.frame{position:fixed;inset:0}
+/* the page scrolls above the card; the card never moves. text dissolves 36px above the card and under the top line */
+.scroll{--sh:var(--ct);--mk:linear-gradient(to bottom,transparent 0,transparent calc(var(--st) + 30px),#000 calc(var(--st) + 60px),#000 calc(var(--sh) - 34px),transparent calc(var(--sh) - 10px));
+  position:absolute;left:0;right:0;top:0;height:var(--sh);overflow-y:auto;overflow-x:hidden;z-index:3;scrollbar-width:none;overscroll-behavior:contain;-webkit-mask-image:var(--mk);mask-image:var(--mk)}
+.scroll::-webkit-scrollbar{display:none}
+.scroll .words{position:relative;left:auto;right:auto;padding:0 max(24px,calc((100% - 342px)/2));transition:padding-top .9s var(--soft),opacity .5s var(--soft)}
+/* keyboard up (LAYOUT 8): the picture steps aside, the words rise under the top line, the card rides up with its action */
+.ph.kbd #dust,.ph.kbd .story,.ph.kbd .cue{opacity:0!important}
+.ph.kbd .scroll{-webkit-mask-image:none;mask-image:none}
+.words .ln{cursor:pointer}
+.mark{z-index:7}.mark a{color:inherit;text-decoration:none}
+/* the whole afternoon: one centred axis, one part at a time, lots of air */
+.rest{padding:150px 32px 190px;text-align:center;transition:opacity .5s var(--soft)}
+.sec{margin:0 auto 112px;max-width:310px}
+.lb{font-size:13px;letter-spacing:var(--tr-label);color:var(--sec);margin-bottom:16px}
+.sec h2{margin:0;font:var(--t-title);letter-spacing:var(--tr-title);color:var(--title)}
+.sec .lead{margin:0;font-size:17px;line-height:1.5;color:var(--title)}
+.sec .soft{margin:10px 0 0;font-size:17px;line-height:1.5;color:var(--sec)}
+.sec svg{display:block;margin:30px auto 0;overflow:visible}
+.sec svg text{font-family:Outfit,system-ui,sans-serif;font-weight:300;font-size:13px;letter-spacing:.01em}
+/* asking: one question, written on the screen itself (no form box) */
+.ans{all:unset;display:block;box-sizing:border-box;width:100%;margin:26px 0 0;padding:0 0 12px;font-size:17px;line-height:1.5;color:var(--title);text-align:center;
+  background:radial-gradient(circle,rgba(var(--c),.34) .7px,transparent .9px) 0 100%/5px 3px repeat-x}
+.ans::placeholder{color:var(--faint)}
+/* the sign-in code (8 dec, Ayush): six boxes, one digit each. one real field lies over them, so paste and the phone's
+   "from messages / mail" autofill still work */
+.otp{position:relative;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;width:100%;max-width:300px;margin:26px auto 0}
+.otp i{height:52px;border-radius:12px;box-shadow:inset 0 0 0 1px rgba(var(--c),.26);display:flex;align-items:center;justify-content:center;
+  font-style:normal;font-size:24px;line-height:1;color:var(--title);font-variant-numeric:tabular-nums;transition:box-shadow .2s var(--soft)}
+.otp i.on{box-shadow:inset 0 0 0 1.5px var(--verm)}
+.otp input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;outline:0;background:transparent;color:transparent;
+  caret-color:transparent;font-size:16px;opacity:.01;-webkit-text-fill-color:transparent}
+.hide{display:none}
+.space a{display:block;color:inherit;text-decoration:none}.space .soft{color:var(--sec)}
+.sec .by{font-size:13px;letter-spacing:var(--tr-label);margin-top:14px}.sec .by a.who{display:inline;margin:0;font-size:inherit;color:var(--title)}
+.words .pk{font-weight:500;color:var(--title)}
+#pass .row.nt span{white-space:normal}
+.rest.feedm{padding:28px 16px 200px;text-align:left}
+.sh-ctl{margin:0 8px 26px;text-align:center}
+.sh-q{all:unset;box-sizing:border-box;display:block;width:100%;padding:12px 18px;border-radius:22px;font-size:15px;color:var(--title);background:rgba(var(--c),.06);box-shadow:inset 0 0 0 1px rgba(var(--c),.1)}
+.sh-q::placeholder{color:var(--faint)}
+.sh-fw{margin:16px 0 0;font-size:15px;color:var(--sec)}.sh-fw .oc-fw{color:var(--verm);text-decoration:none;background:radial-gradient(circle,rgba(var(--c),.4) .7px,transparent .9px) 0 100%/5px 3px repeat-x;padding-bottom:3px}
+.drop{margin:30px 8px 12px;font-size:13px;letter-spacing:var(--tr-label);color:var(--sec)}.drop:first-of-type{margin-top:4px}
+.pk-c{margin:0 0 14px;padding:0 0 18px;border-radius:24px;background:rgba(var(--c),.035);box-shadow:inset 0 0 0 1px rgba(var(--c),.08);overflow:hidden}
+.pk-c .art{display:block;width:100%;height:120px;background:rgba(0,0,0,.25)}
+.pk-k{display:flex;align-items:center;gap:8px;margin:16px 20px 0;font-size:13px;letter-spacing:var(--tr-label);color:var(--title)}.pk-k i{font-style:normal;color:var(--sec)}
+.pk-k .gl circle{fill:var(--title)}
+.pk-c h3{margin:8px 20px 0;font-size:17px;font-weight:500;line-height:1.35;color:var(--title);letter-spacing:-.005em}
+.pk-c p{margin:6px 20px 0;font-size:15px;line-height:1.5;color:var(--sec)}
+.pk-f{display:flex;align-items:center;gap:14px;margin:14px 20px 0;font-size:13px;color:var(--sec)}.pk-f span:first-child{flex:1}.pk-f .who{display:inline;margin:0;font-size:inherit;color:var(--title)}
+.pk-f .sv{color:var(--sec);text-decoration:none}.pk-f .sv.on{color:var(--verm)}.pk-f .out{color:var(--title)}
+.none{text-align:center;color:var(--sec);font-size:15px;margin-top:40px}
+.form{display:block;margin-top:34px}.form label{display:block;margin:22px 0 0;font-size:13px;letter-spacing:var(--tr-label);color:var(--sec)}.form .ans{margin-top:8px}
+/* the whole afternoon arrives as you scroll: each part fades up once, label first, then its words */
+.sec>*{opacity:0;transform:translateY(14px);transition:opacity 1s var(--soft),transform 1.1s var(--soft)}
+.sec.in>*{opacity:1;transform:none}.sec.in>*:nth-child(2){transition-delay:.12s}.sec.in>*:nth-child(3){transition-delay:.24s}.sec.in>*:nth-child(4){transition-delay:.36s}
+/* scroll cue: three dots falling softly, under the words; it leaves once you scroll */
+.cue{position:absolute;left:50%;top:574px;width:6px;height:30px;margin-left:-3px;z-index:3;pointer-events:none;transition:opacity .5s var(--soft)}
+.cue i{position:absolute;left:1.5px;width:3px;height:3px;border-radius:50%;background:var(--title);opacity:0;animation:cue 2.4s var(--soft) infinite}
+.cue i:nth-child(1){top:0}.cue i:nth-child(2){top:10px;animation-delay:.18s}.cue i:nth-child(3){top:20px;animation-delay:.36s}
+.cue svg{display:block;color:var(--title)}.cue .cl{stroke-dasharray:46;stroke-dashoffset:46;animation:cueline 3.6s var(--soft) infinite}
+@keyframes cueline{0%{stroke-dashoffset:46;opacity:0}15%{opacity:.7}55%{stroke-dashoffset:0;opacity:.7}85%{stroke-dashoffset:0;opacity:0}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes cue{0%{opacity:0;transform:translateY(-4px)}30%{opacity:.75}70%{opacity:0;transform:translateY(4px)}100%{opacity:0}}
+/* share: the story image, your rings drawn small on it by the dust */
+.story{position:absolute;left:calc(50% - 95px);top:var(--pt);width:190px;height:330px;border-radius:18px;box-shadow:inset 0 0 0 1px rgba(var(--c),.16);z-index:2;pointer-events:none;opacity:0;transition:opacity .6s var(--soft)}
+.story.on{opacity:1}.story .sm{position:absolute;top:22px;left:0;right:0;text-align:center;font-size:13px;color:var(--sec)}
+.story .st{position:absolute;left:0;right:0;bottom:24px;text-align:center}.story b{display:block;font-weight:300;font-size:17px;color:var(--title)}
+.story span,.story em{display:block;margin-top:6px;font-size:13px;font-style:normal;color:var(--sec)}.story em{margin-top:12px;color:var(--faint)}
+.hi{color:var(--title)}
+.ex{color:var(--title);text-decoration:none}
+/* 10 dec polish (sample only, not in the system yet): every link on the page is a 44 px target without moving the line */
+.words .ln .go,.words .ln .ex,.words p .go{display:inline-block;padding:12px 6px;margin:-12px -6px}
+.nav a{color:var(--sec)}.nav svg circle{fill:var(--sec)}                  /* inactive tabs readable (6:1, was 3.6:1) */
+.meta .ml{font-size:17px;display:inline-block;padding:14px 40px;margin:-14px -40px}.you-top a{font-size:13px;letter-spacing:var(--tr-label)}   /* the card line is the 17 line; top row all 13 */
+.pk-c p,.none{font-size:17px}.sh-q{font-size:17px}.row.ttl span{font-size:17px}
+.ans::placeholder,.sh-q::placeholder{color:rgba(var(--c),.5)}.story em{color:var(--sec)}
+.scroll .words{isolation:isolate}
+.scroll .words::before{content:'';position:absolute;z-index:-1;left:-6%;right:-6%;top:calc(var(--wt,0px) - 36px);bottom:-30px;pointer-events:none;
+  background:radial-gradient(closest-side,var(--g) 30%,transparent);opacity:.5}   /* a quiet zone: the dust dims a little behind the words, never a dark patch */.mstep{color:inherit;text-decoration:none;box-shadow:0 1px 0 rgba(var(--c),.3)}
+.rm{font-size:13px;color:var(--sec);text-decoration:none;flex:none;margin-left:14px}
+.go{color:inherit;text-decoration:none}.ln .go span,.words p .go span{color:var(--title)}
+.story.big .bare svg{width:240px;height:240px}
+.pass .ye>b,.pass .ye>em{text-align:center}.pass .ye label{margin-top:20px}.pass .ye .ans{margin-top:6px;padding-bottom:10px;font-size:17px}
+.tg{margin-top:22px}.tg a{display:flex;justify-content:space-between;align-items:baseline;padding:14px 0;border-bottom:1px solid rgba(var(--c),.14);font-size:17px;color:var(--title);text-decoration:none}
+.tg b{font-weight:300;font-size:13px;color:var(--title);box-shadow:0 1px 0 var(--verm,#E5480F)}.tg em{font-style:normal;font-size:13px;color:var(--sec)}
+.story.nob{box-shadow:none}.story .bare{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}.story .bare svg{width:180px;height:180px}
+.story .st b{font-weight:500;margin-top:2px}
+.thread{display:block;margin-top:40px;text-align:left;padding:0 10px}.thread label{display:block;font-size:13px;color:var(--sec);margin-top:22px}.thread span{display:block;font-size:17px;line-height:1.5;color:var(--title);margin-top:4px}
+.pass .sh{text-align:left;margin:-50px 28px 0}.pass .sh>b{display:block;font-weight:300;font-size:17px;color:var(--title)}.pass .sh>em{display:block;font-style:normal;font-size:13px;color:var(--sec);margin-top:6px}
+.pass .sh label{display:block;font-size:13px;color:var(--sec);margin-top:22px}.pass .sh .ans{text-align:left}.pass .nl div{font-size:17px;line-height:1.5;color:var(--title);margin-top:4px}
+.pass .sh textarea.ans{resize:none;height:96px;margin-top:20px}
+.two{display:flex;justify-content:space-between;gap:12px;margin-top:30px}.row-btn{font-size:17px;color:var(--title);text-decoration:none}.row-btn+.row-btn{color:var(--sec)}
+.ch{display:flex;gap:20px;margin-top:24px}.pick{font-size:17px;color:var(--sec);text-decoration:none;padding-bottom:2px}.pick.on{color:var(--title);box-shadow:0 1px 0 var(--verm)}.meta.tap{cursor:pointer;pointer-events:auto;z-index:2}
+/* the card's lists (the list, who was there, people you connected with) */
+.pass .list{text-align:left;margin:-50px 28px 0}
+.sec-h{display:flex;align-items:center;gap:14px;padding:6px 2px 16px;font-size:13px;letter-spacing:.01em;color:var(--sec);text-decoration:none}.sec-h i{font-style:normal;font-size:17px;color:var(--title)}
+.row.ttl span{font-size:20px;font-weight:300}
+.words .mi.tapm{color:var(--title);cursor:pointer}
+.pass .sec-form .sh{margin:0}.pass .sec-form .sh>b{display:none}
+.row{display:flex;justify-content:space-between;align-items:baseline;padding:13px 2px;border-bottom:1px solid rgba(var(--c),.08);font-size:17px;color:var(--title);text-decoration:none}
+.row em{font-style:normal;font-size:13px;color:var(--sec)}.row i{display:block;font-style:normal;font-size:13px;color:var(--sec);margin-top:2px}
+.who{display:block;margin:0 0 6px;font-size:17px;line-height:1.5;color:var(--sec);text-decoration:none}.who span{color:var(--title)}
+.scroll{touch-action:pan-y}
+/* design only (the port drops it): flip the sample state */
+.states{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;padding:14px 16px 0;font-size:13px;letter-spacing:.01em;color:rgba(var(--c),.4)}
+.states button{all:unset;cursor:pointer;color:rgba(var(--c),.4)}.states button[aria-pressed=true]{color:var(--title);box-shadow:0 1px 0 var(--verm)}
+.states{order:-1;padding:10px 16px 8px}
+/* the prototype's sample switches float on a laptop (or with ?tools); on a phone the app is the whole screen */
+.states{position:fixed;left:0;right:0;top:0;z-index:30;display:none;background:rgba(0,0,0,.6)}
+.tools .states{display:flex}
+/* light (5 dec): warm paper, ink, one vermilion. same tokens as the brand's light mode */
+:root[data-theme=light]{--c:22,18,15;--g:#F6F3EF;--title:#16120F;--sec:rgba(22,18,15,.6);--faint:rgba(22,18,15,.36);--verm:#E5480F}
+:root[data-theme=light] .nav a[aria-current] svg{filter:drop-shadow(0 0 3px rgba(229,72,15,.55))}
+:root[data-theme=light] .ph{box-shadow:0 0 0 1px rgba(22,18,15,.06)}
+
+.nav a[aria-current] svg,:root[data-theme=light] .nav a[aria-current] svg{filter:none}   /* 9 dec: the tab you're on is bright, not orange. orange is you or a moment */
+@keyframes rowIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.clist.on a{animation:rowIn .6s var(--soft) both}.clist.on a:nth-child(1){animation-delay:.45s}.clist.on a:nth-child(2){animation-delay:.75s}.clist.on a:nth-child(3){animation-delay:1.05s}.clist.on a:nth-child(4){animation-delay:1.45s}
+@media (prefers-reduced-motion:reduce){.clist.on a{animation:none}}
+/* 10 dec: your notes, in the shelf. the page is just text; nothing sits on dust */
+.nts{display:block;text-align:left;padding:0 6px;margin-top:8px}.ng>em{display:block;font-style:normal;font-size:13px;color:var(--sec);margin:30px 0 2px}
+.nt{position:relative;padding:12px 0 13px;border-bottom:1px solid rgba(var(--c),.08);touch-action:pan-y;transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .32s}
+.nt label{display:block;font-size:13px;color:var(--sec)}.ntx{display:block;font-size:17px;line-height:1.5;color:var(--title);outline:none;margin-top:2px;caret-color:var(--verm);-webkit-user-select:text;user-select:text}
+.nt.on .ntx{color:var(--title)}.nt.on{border-bottom-color:rgba(var(--c),.22)}.nt.go{transform:translateX(-110%);opacity:0}
+.nt{cursor:pointer}.ntp{display:block;font-size:13px;line-height:1.45;color:var(--sec);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nt.ud{display:flex;justify-content:space-between;align-items:center;padding:0;height:46px;overflow:hidden;font-size:13px;color:var(--sec);cursor:default}
+.nt.ud a{color:var(--title);text-decoration:none;font-size:13px;padding:14px 6px 14px 30px;margin-right:-6px}
+.nte{outline:none;caret-color:var(--verm);-webkit-user-select:text;user-select:text}
+.ntb{display:block;min-height:130px;text-align:left;font-size:17px;line-height:1.6;color:var(--title);outline:none;caret-color:var(--verm);padding:6px 6px 0;-webkit-user-select:text;user-select:text}
+.ntb:empty::before{content:attr(data-ph);color:rgba(var(--c),.5)}
+.tag{white-space:nowrap;text-decoration:none;color:var(--title);font-weight:500;border-bottom:1px solid rgba(var(--c),.32);padding:0 1px;cursor:pointer;-webkit-user-select:none;user-select:none}
+.tgs{text-align:left;padding:0 6px;margin-top:10px}.tgs a{text-decoration:none;display:flex;justify-content:space-between;align-items:baseline;padding:12px 0;border-top:1px solid rgba(var(--c),.08);font-size:17px;color:var(--title)}.tgs a em{font-style:normal;font-size:13px;color:var(--sec)}
+.nth{display:block;text-align:left;font-size:13px;color:var(--sec);padding:22px 6px 0}
+.nav a{gap:6px;min-width:84px;padding:4px 0}.nav a span{transition:color .5s var(--soft)}
+.nav .ti{width:26px;height:26px;overflow:visible}
+.nav .ti .ln{fill:none;stroke:var(--sec);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:0 2.9;transition:stroke-dasharray .7s var(--soft),stroke .5s var(--soft),opacity .5s}
+.nav .ti .pt{fill:var(--sec);transition:fill .5s var(--soft),r .5s var(--soft)}
+.nav .ti circle.pt{stroke:none}
+.nav a[aria-current] .ti .ln{stroke:var(--title);stroke-dasharray:2.9 0}
+.nav a[aria-current] .ti .pt{fill:var(--title)}
+.nav a[aria-current] .ti .ln.in{stroke-dasharray:0 2.9;opacity:.9}   /* the inner layer stays dust: people in the court, the outer ring of your mark */
+.nav a:active .ti{transform:scale(.92);transition:transform .12s}.nav .ti{transition:transform .35s var(--soft)}
+.kn{display:block;font-size:13px;color:var(--sec);margin-top:3px}
+.bead{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--verm);margin-right:9px;vertical-align:1px}
+.nn{width:100%;min-height:96px;background:none;border:0;border-bottom:1px solid rgba(var(--c),.22);color:var(--verm);font:inherit;font-size:17px;line-height:1.5;resize:none;outline:none;padding:6px 0}
+</style>
+<style>
+.track.circle{left:calc(50% - 29px)!important;right:calc(50% - 29px)!important}   /* the slide closes to a centred circle (as in the approved sample), not a lopsided oval */
+.clist{position:absolute;left:28px;right:28px;top:20px;max-height:200px;overflow:auto;opacity:0;pointer-events:none;transition:opacity .5s var(--soft);z-index:2}
+.clist.on{opacity:1;pointer-events:auto;transition-delay:.35s}
+.clist a{display:block;padding:9px 0;text-align:center;text-decoration:none;font-size:17px;color:var(--title)}
+.clist a i{display:block;font-style:normal;font-size:13px;color:var(--sec)}
+.clist a.quiet{font-size:13px;color:var(--sec)}.clist a.quiet:nth-child(4){margin-top:6px;padding-top:4px;padding-bottom:4px}
+.card.listing .nav{top:228px}
+.card.listing .meta,.card.listing .act{opacity:0!important;pointer-events:none}
+.words a.pick{display:inline-block;padding:10px 8px;font-size:13px;color:rgba(var(--c),.56);text-decoration:none}.words a.pick.on{color:rgb(var(--c))}
+</style>
+</head>
+<body>
+<div class="frame" id="f2">
+  <div class="ph" id="ph">
+    <canvas id="dust" aria-hidden="true"></canvas>
+    <div class="mark" id="mark"></div>
+    <div class="you-top" id="you-top"><a href="#" class="yt-w" id="edit-ic">edit</a><a href="#" class="yt-i" id="share-ic" aria-label="share my page"><svg width="20" height="22" viewBox="0 0 20 22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="0 3"><path d="M10 14V2M5.5 6.5L10 2l4.5 4.5"/><path d="M6 10H3.5v10h13V10H14"/></svg></a></div>
+    <div class="rings-hit" id="rings-hit" aria-hidden="true"></div>
+    <div class="scroll" id="scroll">
+      <div class="words" id="words"><h1 id="h1"></h1><p id="p1"></p><div class="ln mi" id="mi"></div><div class="ln" id="ln"></div></div>
+      <div class="rest" id="rest"></div>
+    </div>
+    <div class="cue" id="cue" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="story" id="story" aria-hidden="true"></div>
+    <div class="dim" id="dim"></div>
+    <div class="veil" id="veil"></div>
+    <canvas id="fx" aria-hidden="true"></canvas>
+    <div class="card" id="card">
+      <span class="grip"></span>
+      <div class="pass" id="pass" aria-hidden="true"></div>
+      <div class="meta" id="meta"></div>
+      <div class="status" id="status" aria-live="polite"></div>
+      <div class="act" id="act"></div>
+      <nav class="nav" aria-label="main" id="nav"></nav>
+    </div>
+  </div>
+</div>
+<div class="states" id="states" role="toolbar" aria-label="sample state"></div>
+<script>try{localStorage.removeItem("oc-people-app-v2")}catch(e){}</script>
+<script src="oc-people.js?v=13"></script>
+<script>
+/* ---------- the data (sample). port: GET /api/gatherings/:id/me -> {person, gathering, entry} ----------
+   gathering.words and gathering.questions are the JSON columns of the gatherings table: what the page says for this room,
+   and what it asks someone who asks for a seat. *word* marks the one 500 word of a title. */
+var G0={id:'g-25oct',name:'real talk',ip:'real talk',host:'Khoj',venue:'Khoj studios',city:'delhi',date:'sun 25 oct',starts_at:'3:33 pm',ends_at:'7 pm',stage:'open',price:1200,
+  questions:[{key:'make',q:'what do you make?',hint:'a line',from:'make'},{key:'why',q:'why this conversation?',hint:'a line or two'}],
+  words:{line:'Pooja Sood on keeping a home\nfor experiments alive for 28 years.',
+    topic:'how does a space for experiments stay alive for *28 years?*',
+    who:{name:'Pooja Sood',about:'started Khoj in 1997 as a workshop\nfor artists, and has run it ever since.'},
+    why:'much of india\'s experimental art found its first room here. we wanted to sit inside one and ask how it was made.',
+    run:[['3:33','doors'],['4:00','the talk'],['6:00','music'],['7:00','goodnight']],
+    area:'khirkee extension',near:'near malviya nagar metro.\nthe pin comes with your pass.',
+    for_whom:'designers, artists and makers.',
+    partners:[{name:'Lavonne Café',does:'food and drinks'}]}};
+var DATA={
+  person:{first:'Aanya',last:'Mehra',make:'furniture, mostly in reclaimed teak.',craft:'furniture',city:'delhi',role:'free',since:'aug 2026',member_since:'dec 2026',links:['instagram','portfolio'],link:'orangechowk.com/p/k3f9a2'},   // role: person_roles (free | member | insider)
+  gathering:G0,
+  entry:null,                                                                        // entries.state + answers for this gathering, or null
+  /* the rooms you were in (entries.state = came, joined to gatherings), oldest first, and who else came (other entries of each room) */
+  rooms:[
+    {id:'r1',name:'insiders 1',kind:'insiders',date:'thu 13 mar',my:'mar 25',city:'jaipur',people:['p-ms','p-iv']},
+    {id:'r2',name:'Jaipur Rugs',kind:'real talk',date:'sat 17 may',my:'may 25',city:'jaipur',people:['p-ms','p-tg']},
+    {id:'r3',name:'insiders 2',kind:'insiders',date:'wed 16 jul',my:'jul 25',city:'jaipur',people:['p-ms','p-rb']},
+    {id:'r4',name:'The Minimalist',kind:'real talk',date:'sun 14 sep',my:'sep 25',city:'delhi',people:['p-nq','p-iv']},
+    {id:'r5',name:'insiders 3',kind:'insiders',date:'wed 19 nov',my:'nov 25',city:'jaipur',people:['p-ms','p-tg']},
+    {id:'r6',name:'Yellow',kind:'real talk',date:'sun 18 jan',my:'jan 26',city:'delhi',people:['p-rb','p-nq','p-dm']},
+    {id:'r7',name:'Saadaa',kind:'real talk',date:'sat 14 mar',my:'mar 26',city:'delhi',people:['p-sm','p-iv']},
+    {id:'r8',name:'Chal Shoes',kind:'real talk',date:'sun 17 may',my:'may 26',city:'delhi',people:['p-tg','p-dm']},
+    {id:'r9',name:'Khoj',kind:'real talk',date:'sun 9 aug',my:'aug 26',city:'delhi',people:['p-iv','p-ms','p-ka','p-rb','p-tg','p-dm','p-nq']},
+    {id:'r10',name:'NorBlack NorWhite',kind:'real talk',date:'sun 4 oct',my:'oct 26',city:'delhi',people:['p-ka','p-dm','p-sm','p-nq']}],
+  people:{'p-iv':{first:'Ishaan',last:'Verma',craft:'architecture',city:'delhi',links:['instagram']},
+    'p-ms':{first:'Meher',last:'Sethi',craft:'textiles',city:'jaipur',links:['instagram','portfolio']},
+    'p-ka':{first:'Kabir',last:'Anand',craft:'photography',city:'delhi',links:['instagram','portfolio']},
+    'p-rb':{first:'Riya',last:'Bose',craft:'ceramics',city:'delhi',links:['instagram']},
+    'p-tg':{first:'Tara',last:'Gill',craft:'writing',city:'mumbai',links:['instagram']},
+    'p-dm':{first:'Dev',last:'Malhotra',craft:'furniture',city:'delhi',links:['instagram','portfolio']},
+    'p-nq':{first:'Noor',last:'Qureshi',craft:'film',city:'delhi',links:['instagram']},
+    'p-sm':{first:'Sana',last:'Mir',craft:'graphic design',city:'delhi',links:['instagram']}},
+  notes:{'r9':[['4:10 pm','ask Pooja about the reclaimed teak yard.','she mentioned a yard behind the studio in khirkee that keeps old doors and beams. ask if they sell to small studios.<br><br><a class="tag" data-p="p-dm" contenteditable="false">Dev Malhotra</a> might know it too.'],['5:02 pm','"make the slow thing on purpose."','Pooja, near the end, about why Khoj never grew too fast. write it on the workshop wall.'],['6:40 pm','send Kabir the kiln photos.','<a class="tag" data-p="p-ka" contenteditable="false">Kabir Anand</a> wants the ones from the firing in july, for his series on hands.']],
+    'tonight':[['4:10 pm','Pooja: a space stays alive by letting people break it a little.'],['5:02 pm','ask about the 2004 residency.']]},   // notes: always private
+  walked_in:{'r9':'4:12 pm'},
+  /* pulse (members only): what it knows about you, and the members' directory it searches. sample */
+  pulse:{ready:false,knows:'you were at Khoj and NorBlack NorWhite.<br>you wrote about reclaimed teak.',
+    page:['furniture in reclaimed teak','delhi · runs a small studio','open to collaborating, mentoring'],
+    remembers:[['makes furniture in reclaimed teak','you told pulse'],['wants to learn joinery from older craftsmen','your Khoj notes'],['loved the talk on keeping old buildings alive','after Khoj'],['connected with Kabir Anand','NorBlack NorWhite'],['open to collaborating, mentoring','you told pulse']]},
+  directory:[
+    {id:'d-mj',first:'Meera',last:'Joshi',craft:'architecture',city:'jaipur',links:['instagram','portfolio'],why:'mud and lime homes · open to collaborating',tags:'sustainable architect architecture mud lime jaipur'},
+    {id:'d-rs',first:'Rohan',last:'Shekhawat',craft:'architecture',city:'jaipur',links:['instagram'],why:'reusing old havelis · hiring',tags:'sustainable architect architecture haveli reuse jaipur'},
+    {id:'d-ib',first:'Ira',last:'Bansal',craft:'architecture',city:'jaipur',links:['instagram'],why:'final year student · open to being hired',tags:'sustainable architect architecture student jaipur'},
+    {id:'d-ks',first:'Kunal',last:'Saini',craft:'bamboo structures',city:'jaipur',links:['instagram','portfolio'],why:'bamboo structures',tags:'sustainable architect bamboo structure jaipur'},
+    {id:'d-tr',first:'Tanvi',last:'Rathore',craft:'architecture',city:'jaipur',links:['instagram'],why:'passive cooling · mentoring',tags:'sustainable architect architecture cooling jaipur'},
+    {id:'d-am',first:'Arjun',last:'Mehta',craft:'photography',city:'delhi',links:['instagram'],why:'shoots furniture and interiors',tags:'photographer photography delhi interiors'},
+    {id:'d-zk',first:'Zoya',last:'Khan',craft:'photography',city:'delhi',links:['instagram','portfolio'],why:'film, people and studios · open to collaborating',tags:'photographer photography film delhi'}],
+  /* the shelf (6 dec, Raghu): what was shared at a gathering, kept on home. only we post; members suggest, we approve. sample */
+  shelf:{room:'r9',items:[   // sample. newest drop first; only we post (members suggest, we approve)
+    {k:'from the talk',t:'a space stays alive when people can break it a little.',by:'oc',src:'real talk at Khoj',what:'Pooja Sood\'s three rules for a home for experiments, in her words.',drop:'Khoj'},
+    {k:'tool',t:'a sheet for pricing a commission',by:'p-dm',src:'google sheets',what:'what Dev uses for every furniture order: wood, hours, his margin. make a copy.',drop:'Khoj'},
+    {k:'playlist',t:'what played after the talk',by:'oc',src:'spotify',what:'two hours of slow jazz and old hindi film songs.',drop:'Khoj'},
+    {k:'place',t:'the reclaimed teak yard, kirti nagar',by:'p-dm',src:'google maps',what:'where half of delhi\'s furniture makers find old wood. go before 11.',drop:'Khoj'},
+    {k:'app',t:'Are.na',by:'p-sm',src:'are.na',what:'a calm place to keep references. no likes, no feed. Sana runs her moodboards here.',drop:'Khoj'},
+    {k:'read',t:'how to write a brief a studio wants to answer',by:'oc',src:'orange chowk',what:'five questions we ask before every gathering. steal them for your next client.',drop:'NorBlack NorWhite'},
+    {k:'hack',t:'send invoices on a monday morning',by:'p-tg',src:'from Tara',what:'paid faster, every time. she tracked it for a year.',drop:'NorBlack NorWhite'},
+    {k:'book',t:'The Orange Economy',by:'oc',src:'Felipe Buitrago, Iván Duque',what:'2013. where our name comes from.',drop:'NorBlack NorWhite'}]},
+  one:{i:1,day:'sun 6 dec'},                                                         // one thing today: one pick a day, from the shelf
+  going:['p-ka'],                                                                    // who else is coming to the next gathering (shown only to people coming too)
+  today:'before',                                                                    // design only: before | day | after (the app knows the date)
+  connections:[]                                                                     // person ids you've connected with
+};
+var ROOMS0=DATA.rooms;
+var ui={asking:false,just:null,roomOpen:8,person:'p-ka',answers:[],asks:[],janswers:[]};   // screen-only state: the ask step is open; a moment just ended (its result screen)
+
+/* ---------- the logic: data -> what the gathering page says ----------
+   rules: one action at most; what follows an action is plain words; never repeat what the card already says; never a count.
+   free accounts ask (apply); members and insiders say i'm coming (rsvp). a seat we gave you is a slide too. */
+function lnk(label,to){return '<a href="#" class="go" data-go="'+to+'"><span>'+label+'</span></a>'}
+function notesSheet(d){return '<div class="sh"><b>your notes, tonight</b><em>only yours, always. tag anyone from the room with @.</em><div class="nl">'+d.notes.tonight.map(function(n){return '<label>'+n[0]+'</label><div>'+n[1]+'</div>'}).join('')+'</div><input class="ans" id="note-in" placeholder="a note, then return"></div>'}
+function br(s){return s.replace(/\n/g,'<br>')}
+function bold(s){return s.replace(/\*(.+?)\*/g,'<b>$1</b>')}
+function gatheringView(d,ui){
+  var p=d.person,g=d.gathering,w=g.words,s=d.entry&&d.entry.state,when=g.date+', '+g.starts_at;
+  var v={route:'gathering',mark:'← home',back:'home',top:424,h:'<b>'+g.name+'</b> at '+g.host+'.',p:br(w.line),ln:'scroll for the whole afternoon',meta:when+' · invite only, limited seats',
+    action:null,joined:false,tab:'home',rest:true};
+  if(ui.asking){   // ask for a seat: one question at a time, written under the arch (raghu, 5 dec). the first comes filled from your page.
+    var n=g.questions.length,i=ui.asking-1,q=g.questions[i],last=i==n-1;
+    return {route:'gathering',mark:'← '+(i?'back':g.name),back:'ask',top:440,h:bold(q.q),p:'',ask:q,askI:i,ln:'',meta:(i+1)+' of '+n+' · we read every one',tab:'home',rest:false,
+      action:last?{kind:'slide',label:'send',working:'sending your request',to:'applied'}:{kind:'link',label:'next →',next:true}}}
+  if(ui.just=='applied'){v.h="you've <b>asked.</b>";v.p="we read every one.<br>we'll tell you by thursday.";v.ln='';
+    v.meta='asked · '+when;v.action={kind:'link',label:'the whole afternoon ↓',scroll:true};return v}
+  if(ui.just=='coming'){v.h="you're in, <b>"+p.first+'.</b>';v.p='your pass is ready.';v.ln='';v.joined=true;
+    v.meta="you're in · "+when;v.action={kind:'pass',label:'your pass ↑'};return v}
+  if(g.stage!='open'&&!s){v.meta=when+" · this room is full";return v}
+  if(!s){
+    if(p.role=='free')v.action={kind:'tap',label:'ask for a seat',opens:'ask'};             // opens the ask step, no light yet
+    else v.action=PAY();  // members and insiders rsvp
+    return v}
+  if(s=='applied'||s=='look_closer'){v.meta="you've asked · we'll tell you soon";return v}
+  if(s=='accepted'||s=='invited'||s=='added'){v.meta='a seat is yours · '+when;v.action=PAY();return v}
+  if(s=='coming'||s=='paid'){v.meta="you're in · "+when;v.joined=true;v.action={kind:'pass',label:'your pass ↑'};return v}
+  if(s=='not_this_time'){v.meta='not this time · the room was small';return v}
+  if(s=='came'){v.meta='you were here · '+g.date;return v}
+  if(s=='declined'){v.meta=when+' · you said not this time';return v}
+  return v}
+
+/* paying for a seat (8 dec, Raghu: dummy payment now, razorpay later). members and insiders pay per gathering;
+   a free account pays once we say yes. port: the slide opens razorpay checkout; its success writes entries.state = paid */
+function rupees(n){return '₹'+String(n).replace(/(\d)(?=(\d{3})+$)/,'$1,')}
+function PAY(){var pr=rupees(DATA.gathering.price);return {kind:'slide',label:(ui.failed?'try again · ':"i'm coming · ")+pr,working:'paying '+pr,to:'coming'}}
+function payFail(v){if(ui.failed&&v.action&&v.action.to=='coming'){v.h="it didn't go <b>through.</b>";v.p='no money left your account.<br>try again, or pay another way.';v.ln=''}return v}
+/* the rest of the page: the template's parts, in order, each only if the gathering has it */
+function restHTML(g){var w=g.words,o='';
+  function sec(lb,body){return '<section class="sec"><div class="lb">'+lb+'</div>'+body+'</section>'}
+  if(w.topic)o+=sec('the question','<h2>'+bold(w.topic)+'</h2>');
+  if(w.who)o+=sec('who opens it','<p class="lead"><b>'+w.who.name+'</b></p><p class="soft">'+br(w.who.about)+'</p>');
+  if(w.why)o+=sec('why '+g.host,'<p class="lead">'+br(w.why)+'</p>');
+  o+=sec('when','<p class="lead">'+g.date+', '+g.starts_at+' to '+g.ends_at+'</p>'+(w.run?runSVG(w.run):''));
+  o+=sec('where',mapSVG()+'<p class="lead" style="margin-top:30px">'+g.venue+', '+w.area+', '+g.city+'</p>'+(w.near?'<p class="soft">'+br(w.near)+'</p>':''));
+  if(w.for_whom)o+=sec("who it's for",'<p class="lead">'+w.for_whom+'</p>');
+  if(w.partners&&w.partners.length)o+=sec('with',w.partners.map(function(q){return '<p class="lead">'+q.name+'</p><p class="soft" style="margin-top:4px">'+q.does+'</p>'}).join(''));
+  return o}
+/* how the afternoon runs: a hairline of dots with one stop per part, the time above, what happens below (order, not scale) */
+function runSVG(run){var W=300,n=run.length,o='<svg width="'+W+'" height="70" viewBox="0 0 '+W+' 70" aria-label="how the afternoon runs">';
+  for(var xx=20;xx<=W-20;xx+=4)o+='<circle cx="'+xx+'" cy="30" r=".7" style="fill:rgba(var(--c),.3)"/>';
+  run.forEach(function(r,i){var cx=20+i*(W-40)/(n-1);
+    o+='<circle cx="'+cx+'" cy="30" r="2.6" style="fill:var(--title)"/><text x="'+cx+'" y="12" text-anchor="middle" style="fill:var(--title)">'+r[0]+'</text><text x="'+cx+'" y="58" text-anchor="middle" style="fill:var(--sec)">'+r[1]+'</text>'});
+  return o+'</svg>'}
+/* where: a field of dust with two streets in brighter dots and one lit dot, the place. no words inside the picture. */
+function mapSVG(){var W=300,H=150,o='<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" aria-hidden="true">',px=188,py=82;
+  for(var a=0;a<W;a+=9)for(var b=0;b<H;b+=9){var j=rnd(a,b),cx=a+4+(j-.5)*3,cy=b+4+(rnd(b,a)-.5)*3;
+    var d=Math.hypot(cx-W/2,cy-H/2)/(W/2),road=Math.abs((cy-H*.62)-(cx-W*.1)*.18)<4||Math.abs(cx-(150+(cy-75)*.35))<3.5,
+      fall=Math.max(0,1-d*d);if(fall<.04)continue;
+    o+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="'+(road?1.05:.7)+'" style="fill:rgba(var(--c),'+((road?.62:.15)*fall).toFixed(3)+')"/>'}
+  return o+'<circle cx="'+px+'" cy="'+py+'" r="3.4" style="fill:var(--verm)"/></svg>'}
+
+/* ---------- home: data -> what the home screen says (from people-home.html, reading the same DATA) ---------- */
+function homeView(d,ui){
+  var p=d.person,g=d.gathering,s=d.entry&&d.entry.state,at=g.name+' at '+g.host,when=g.date+', '+g.starts_at,open={kind:'go',to:'gathering'};
+  var v={route:'home',mark:'orange chowk',top:470,h:'welcome home, <b>'+p.first+'.</b>',p:p.craft+', '+p.city,ln:'',meta:at+' · '+when,action:null,joined:false,tab:'home',rest:false};
+  if(!s){if(p.role=='free'){v.meta=when;v.action={kind:'link',label:at+' →',go:'gathering'}}          // free accounts ask from the gathering's page
+    else{v.meta=when;v.ln=lnk(at+' →','gathering');v.action=PAY()}   // members rsvp from home
+    return v}
+  v.ln=lnk(at+' →','gathering');
+  if(s=='applied'||s=='look_closer'){v.p="you've asked for a seat at "+g.name+".<br>we'll tell you by thursday.";v.meta='asked · our answer by thu';return v}
+  if(s=='accepted'||s=='invited'||s=='added'){v.h='a seat is <b>yours,</b> '+p.first+'.';v.p="say you're coming and it's held.";v.meta=when;
+    v.action=PAY();return v}
+  /* the night (board: day, door, in the room, before we close) */
+  if((s=='coming'||s=='paid')&&d.today=='day'){v.h='tonight, <b>'+p.first+'.</b>';v.p='show this at the door.<br>'+at+', '+g.starts_at+'.';v.ln='';v.joined=true;   // the night: your pass IS home (5 dec, Raghu: no extra step)
+    v.meta='doors open '+g.starts_at+' · '+g.words.area+' · 2.4 km away';v.action=null;v.story='pass';v.qr=true;v.top=500;return v}
+  if((s=='coming'||s=='paid'||s=='came')&&d.today=='here'){v.h="you're <b>here.</b>";v.p="the room is full tonight.<br>you're part of it.";v.ln='';v.joined=true;
+    v.meta='ends at '+g.ends_at;v.action={kind:'sheet',label:'add a note ↑',html:notesSheet(d)};return v}
+  if((s=='coming'||s=='paid'||s=='came')&&d.today=='close'){v.h='before we <b>close.</b>';v.p='one question for the whole room:<br>what will you take home tonight?';v.ln='';v.joined=true;
+    v.meta=ui.answered||'6:50 pm';v.action=ui.answered?null:{kind:'sheet',label:'answer ↑',html:'<div class="sh"><b>what will you take home tonight?</b><textarea class="ans big2" id="close-a" placeholder="a line or two"></textarea><div class="two"><a href="#" class="row-btn" data-ans="keep">keep it</a><a href="#" class="row-btn" data-ans="share">share it with the room</a></div></div>'};return v}
+  if(s=='coming'||s=='paid'){v.h="you're in, <b>"+p.first+'.</b>';v.p='your pass is ready.';v.joined=true;v.meta=when;v.action={kind:'pass',label:'your pass ↑'};return v}
+  if(s=='came'){v.h='<b>thank you</b> for coming.';v.p=g.name+', '+g.date+'.<br>the room stays here for you.';                  // after (board: the morning after)
+    v.ln='';v.meta=ui.how?'thank you. we read every one':d.notes.tonight.length+' notes';
+    var S2=(ui.how?[]:[{k:'how',t:'how was it?',html:'<div class="sh"><b>how was it?</b><em>only we read this. say who you are, or don\'t.</em><div class="ch">'+['loved it','it was good','not for me'].map(function(w2,i){return '<a href="#" class="pick'+(i==0?' on':'')+'">'+w2+'</a>'}).join('')+'</div><label>one thing we should keep, or change</label><input class="ans" placeholder="a line"><div class="two"><a href="#" class="row-btn" data-how="name">send as '+p.first+'</a><a href="#" class="row-btn" data-how="anon">send anonymously</a></div></div>'}]).concat([{k:'there',t:'i was there',go:'there'},{k:'notes',t:'your notes',go:'notes'}]);
+    v.action={kind:'sheet',label:ui.how?'i was there · notes ↑':'how was it? ↑',html:'',secs:S2};return v}
+  if(s=='not_this_time'){v.h='not this time, <b>'+p.first+'.</b>';v.p="the room was small.<br>we'll write when the next one opens.";v.meta=at;v.ln='';return v}
+  return v}
+var homeView0=homeView;homeView=function(d,ui){var v=payFail(homeView0(d,ui)),s0=d.entry&&d.entry.state;
+  /* empty states (8 dec): a brand new account, and no gathering open. home stays calm and points at what's next */
+  if(d.fresh&&!s0){v.h='welcome, <b>'+d.person.first+'.</b>';v.p='a chowk for india\'s creatives.<br>your rooms start with your first gathering.';
+    if(d.gathering.stage!='open'){v.meta='';v.ln='';v.action=null}}
+  else if(d.gathering.stage!='open'&&!s0){v.p=d.person.craft+', '+d.person.city+'<br>nothing is open right now.';v.meta="we'll write when the next one opens";v.ln='';v.action=null}if(!v.qr&&d.today!='here'&&d.today!='close'){v.rest=spacesHTML(d);v.top=Math.min(v.top,458)}return v};
+/* home's spaces (6 dec, Raghu): under what's happening, one scroll down. each space is a title and what's new; a tap opens it.
+   more utilities join here as rows later, home doesn't change shape. */
+function byName(d,by){return by=='oc'?'orange chowk':d.people[by].first+' '+d.people[by].last}
+function shelfRoom(d){return ROOMS0.filter(function(r){return r.id==d.shelf.room})[0]}
+function spacesHTML(d){var o=d.shelf.items[d.one.i],r=shelfRoom(d);
+  function sp(lb,lead,soft,to){return '<section class="sec space"><a href="#" data-go="'+to+'"><div class="lb">'+lb+'</div><p class="lead">'+lead+'</p><p class="soft">'+soft+' →</p></a></section>'}
+  return sp('one thing today',o.t,'from '+byName(d,o.by),'one')+sp('the shelf','from '+r.kind+' at '+r.name,'what was shared that night','shelf')}
+/* one thing today: one pick, its own quiet screen. the link lives on the page */
+function oneView(d,ui){var o=d.shelf.items[d.one.i],r=shelfRoom(d);
+  return {route:'one',mark:'← home',back:'home',top:440,h:'one thing <b>today.</b>',p:'<b class="pk">'+o.t+'</b><br>'+o.what,
+    ln:'<span class="out">open it ↗</span><i class="sep"> · </i><a href="#" class="go" data-go="shelf"><span>the shelf</span></a>',
+    meta:d.one.day+' · from '+byName(d,o.by)+', at '+r.name,metaHTML:false,tab:'home',rest:'',action:null}}
+/* the shelf (6 dec, v2, Raghu: "super easy to browse, think instagram / reddit"): a feed, one thing per card, newest drop first.
+   filter = words in a sentence (oc-fw rule) + a search line. only we post; members suggest a pick from the card. */
+var KINDS=['everything','tools','apps','reads','hacks','playlists','places','books','from the talks'];
+var KMAP={tools:'tool',apps:'app',reads:'read',hacks:'hack',playlists:'playlist',places:'place',books:'book','from the talks':'from the talk'};
+function shelfView(d,ui){
+  return {route:'shelf',mark:'← home',back:'home',top:168,h:'the <b>shelf.</b>',p:'things we found worth keeping.',ln:'',
+    meta:ui.sug?'thank you. we read every one':'',tab:'home',rest:shelfHTML(d,ui),
+    action:{kind:'sheet',label:ui.sug?'saved · suggest another ↑':'saved · suggest a pick ↑',html:'',secs:[
+      {k:'saved',t:'saved',html:(ui.saved||[]).length?ui.saved.map(function(i){var o=d.shelf.items[i];return '<div class="row nt"><span>'+o.t+'<i>'+o.k+' · '+o.src+'</i></span></div>'}).join(''):'<div class="row nt"><span>nothing saved yet.<i>tap ◇ on anything to keep it here.</i></span></div>'},
+      {k:'sug',t:'suggest a pick',html:'<div class="sh"><b>suggest a pick</b><em>we read every one. if it fits, it goes on the shelf with your name.</em><label>what is it?</label><input class="ans" placeholder="a link, an app, a hack, a place"><label>why it helped you</label><input class="ans" placeholder="a line"><div class="two"><a href="#" class="row-btn" data-sug="1">send it to us</a></div></div>'}]}}}
+function glyph(k){var P={tool:[[3,3],[9,3],[15,3],[3,9],[9,9],[15,9],[3,15],[9,15],[15,15]],app:[[4,4],[14,4],[4,14],[14,14],[9,4],[4,9],[14,9],[9,14]],read:[[3,5],[7,5],[11,5],[15,5],[3,9],[7,9],[11,9],[3,13],[7,13]],
+  hack:[[9,2],[9,6],[9,12],[9,16],[2,9],[6,9],[12,9],[16,9]],playlist:[[9,2],[14,4],[16,9],[14,14],[9,16],[4,14],[2,9],[4,4]],place:[[9,9]],book:[[3,4],[15,4],[3,9],[15,9],[3,14],[15,14],[9,4],[9,14]],'from the talk':[[4,9],[9,9],[14,9]]}[k]||[[9,9]];
+  return '<svg class="gl" width="18" height="18" viewBox="0 0 18 18">'+P.map(function(q){return '<circle cx="'+q[0]+'" cy="'+q[1]+'" r="'+(k=='place'?3:1.3)+'"/>'}).join('')+'</svg>'}
+/* each card's picture: its kind drawn in dust (never photos) */
+function cardArt(o,i){var W=310,H=120,out='<svg class="art" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="xMidYMid slice">',h=function(n){var x=Math.sin(n*12.9898+i*78.233)*43758.5453;return x-Math.floor(x)};
+  for(var n=0;n<520;n++){var u=h(n),w=h(n+999),x,y,a=.5,r=.8;
+    if(o.k=='playlist'){var R=[18,30,42][n%3],th=u*6.283;x=155+Math.cos(th)*R*1.6;y=60+Math.sin(th)*R}
+    else if(o.k=='place'){x=u*W;y=w*H;var dd=Math.hypot(x-200,y-58);a=dd<40?.55:.12;if(Math.abs(y-(70+(x-150)*.2))<2.5)a=.5}
+    else if(o.k=='app'){var c=n%4;x=110+(c%2)*60+u*30;y=22+Math.floor(c/2)*44+w*30}
+    else if(o.k=='read'||o.k=='from the talk'){var ln=n%5;x=60+u*(ln==4?110:190);y=30+ln*15+w*2}
+    else if(o.k=='tool'){x=70+Math.floor(u*9)*20+w*2;y=20+Math.floor(w*5)*20+u*2}
+    else if(o.k=='hack'){var th2=u*6.283,rr=Math.pow(w,1.8)*58;x=155+Math.cos(th2)*rr*1.5;y=60+Math.sin(th2)*rr}
+    else{var bk=n%3;x=120+bk*24+u*18;y=24+w*76}
+    if(o.k!='place'&&o.k!='hack')a=.25+.45*h(n+5);if(o.k=='hack')a=.7-.5*w;
+    out+='<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+r+'" style="fill:rgba(var(--c),'+a.toFixed(2)+')"/>'}
+  if(o.k=='place')out+='<circle cx="200" cy="58" r="3.4" style="fill:var(--verm)"/>';
+  return out+'</svg>'}
+function shelfHTML(d,ui){var K=ui.kind||'everything',q=(ui.sq||'').toLowerCase(),last='';
+  var head='<div class="sh-ctl"><input class="sh-q" id="sq" placeholder="find a tool, an app, a read" value="'+(ui.sq||'').replace(/"/g,'&quot;')+'" autocomplete="off"><p class="sh-fw">show me <a href="#" id="kw" class="oc-fw">'+K+'</a> from <a href="#" class="oc-fw" id="rw">every room</a></p></div>';
+  var L=d.shelf.items.map(function(o,i){return {o:o,i:i}}).filter(function(x){return (K=='everything'||x.o.k==KMAP[K])&&(!q||(x.o.t+' '+x.o.what+' '+x.o.src+' '+x.o.k).toLowerCase().indexOf(q)>=0)});
+  var body=L.map(function(x){var o=x.o,sv=(ui.saved||[]).indexOf(x.i)>=0,dp='';
+    if(o.drop!=last){last=o.drop;dp='<div class="drop">new from '+o.drop+'</div>'}
+    return dp+'<article class="pk-c">'+cardArt(o,x.i)+'<div class="pk-k">'+glyph(o.k)+'<span>'+o.k+'</span><i>· '+o.src+'</i></div><h3>'+o.t+'</h3><p>'+o.what+'</p>'
+      +'<div class="pk-f"><span>'+(o.by=='oc'?'from us':'shared by <a href="#" class="who" data-p="'+o.by+'">'+byName(d,o.by)+'</a>')+'</span><a href="#" class="sv'+(sv?' on':'')+'" data-sv="'+x.i+'">'+(sv?'◆ saved':'◇ save')+'</a><span class="out">open ↗</span></div></article>'}).join('');
+  return head+(body||'<p class="none">nothing yet for that. suggest one from the card.</p>')}
+var route='home';
+/* ---------- you (v3 screen 4 / 63): your page. share my page opens the share screen ---------- */
+function youView(d,ui){var p=d.person,m=p.role!='free',links=p.links.map(function(l){return '<span>'+l+'</span>'}).join(' · ')+' · <a href="#" class="go ye-go" data-go="yedit"><span>edit</span></a>';
+  return {route:'you',mark:'orange chowk',top:474,h:'<b>'+p.first+'</b> '+p.last,
+    p:p.craft+', '+p.city+'<br>'+(m?'member since '+p.member_since:'with us since '+p.since+' · <a href="#" class="go j-door"><span>become a member</span></a>'),
+    ln:p.links.map(function(l){return '<span class="out">'+l+' ↗</span>'}).join('<i class="sep"> · </i>'),meta:'',tab:'you',rest:'',you:true,
+    /* 5 dec (Raghu): option A. the card holds your rooms as its first title; friends, messages, a utility can join it later */
+    action:m?{kind:'sheet',label:'rooms · people ↑',secs:youSecs(d),html:''}:{kind:'sheet',label:"people you've met ↑",secs:youSecs(d).slice(1),html:''}}}
+/* the you card (5 dec, Raghu): swipe up -> its sections as titles; a title opens its list with a head and a way back, all
+   inside the card. today: your rooms, people you've met. later titles join here (friends, messages, a utility). */
+function youSecs(d){var R=roomsList(d),seen={},L=[];R.forEach(function(r){(r.people||[]).forEach(function(id){if(!seen[id]&&d.people[id]){seen[id]=1;L.push(id)}})});
+  return [{k:'rooms',t:'your rooms',go:'rooms',html:R.map(function(r,i){return {r:r,i:i}}).reverse().map(function(o){return '<a href="#" class="row" data-room="'+o.i+'"><span>'+o.r.name+'</span><em>'+o.r.my+'</em></a>'}).join('')},
+    {k:'people',t:"people you've met",html:L.map(function(id){var q=d.people[id];return '<a href="#" class="row" data-p="'+id+'"><span>'+q.first+' '+q.last+'</span><em>'+q.craft+'</em></a>'}).join('')}]}
+function youSheet(d,ui){return secSheet(youSecs(d),ui.ysec)}
+/* the card's sheet, one rule for every screen (CARD.md): several sections open to their titles; a title opens its list in
+   place under a small head "← title" (back to the titles); a title with go opens that screen; one section shows its list at
+   once, and its ← closes the card. a section's html may be a list of rows or a small form. */
+function secSheet(S,cur){var one=S.length==1,c=one?S[0]:S.filter(function(x){return x.k==cur})[0];
+  if(c){var form=/^<div class="sh"/.test(c.html);return (form?'<div class="list sec-form">':'<div class="list">')+'<a href="#" class="sec-h" '+(one?'data-close="1"':'data-ysec=""')+'><i>←</i>'+c.t+'</a>'+c.html+'</div>'}
+  return '<div class="list">'+S.map(function(t){return '<a href="#" class="row ttl" '+(t.go?'data-go="'+t.go+'"':'data-ysec="'+t.k+'"')+'><span>'+t.t+'</span><em>→</em></a>'}).join('')+'</div>'}
+function shelfWire(){var re=function(){var y=SC.scrollTop;$('rest').innerHTML=shelfHTML(DATA,ui);shelfWire();$('sq').oninput=function(){ui.sq=this.value;re();var s2=$('sq');s2.focus();var L2=s2.value.length;s2.setSelectionRange(L2,L2)};SC.scrollTop=y};
+  $('kw').onclick=function(e){e.preventDefault();ui.kind=KINDS[(KINDS.indexOf(ui.kind||'everything')+1)%KINDS.length];re()};
+  $('rw').onclick=function(e){e.preventDefault()};
+  document.querySelectorAll('#rest [data-sv]').forEach(function(a){a.onclick=function(e){e.preventDefault();ui.saved=ui.saved||[];var i=+a.dataset.sv,j=ui.saved.indexOf(i);if(j>=0)ui.saved.splice(j,1);else ui.saved.push(i);re()}});
+  document.querySelectorAll('#rest .who').forEach(function(a){a.onclick=function(e){e.preventDefault();ui.pfrom='shelf';ui.person=a.dataset.p;go('person')}})}
+function youWire(){
+  document.querySelectorAll('#pass [data-sug]').forEach(function(a){a.onclick=function(e){e.preventDefault();e.stopPropagation();ui.sug=true;SEEN.shut[route]=1;sheetGo(0);setTimeout(swap,RM?0:500)}});
+  document.querySelectorAll('#pass [data-conn]').forEach(function(a){a.onclick=function(e){e.preventDefault();e.stopPropagation();SEEN.shut[route]=1;sheetGo(0);var v0=view();v0.action={kind:'tap',label:'we connected',working:'connecting',to:'connect'};setTimeout(function(){moment(v0,'tap')},RM?0:520)}});
+document.querySelectorAll('#pass [data-ysec]').forEach(function(a){a.onclick=function(e){e.preventDefault();e.stopPropagation();ui.ysec=a.dataset.ysec||null;
+    var P=$('pass');P.style.transition='opacity .35s';P.style.opacity=0;setTimeout(function(){var A=view().action;P.innerHTML=secSheet(A.secs,ui.ysec);youWire();sheetWire({});P.style.opacity=1},RM?0:180)}});
+  document.querySelectorAll('#pass [data-ask]').forEach(function(a){a.onclick=function(e){e.preventDefault();e.stopPropagation();ui.query=a.dataset.ask;askNow()}});
+  document.querySelectorAll('#pass .rm').forEach(function(a){a.onclick=function(e){e.preventDefault();e.stopPropagation();DATA.pulse.remembers.splice(+a.dataset.rm,1);$('pass').innerHTML=secSheet(view().action.secs,'mem');youWire()}});
+  document.querySelectorAll('#pass [data-close]').forEach(function(a){a.onclick=function(e){e.preventDefault();e.stopPropagation();sheetGo(0)}});
+  document.querySelectorAll('#pass .row[data-go]').forEach(function(a){a.onclick=function(e){e.preventDefault();e.stopPropagation();var to=a.dataset.go;ui.notesTonight=route=='home';setPass(false);go(to)}});
+  document.querySelectorAll('#pass .row[data-room]').forEach(function(a){a.onclick=function(e){e.preventDefault();e.stopPropagation();ui.roomOpen=+a.dataset.room;setPass(false);go('room')}});
+  document.querySelectorAll('#pass .row[data-p]').forEach(function(a){a.onclick=function(e){e.preventDefault();e.stopPropagation();ui.pfrom=route;ui.person=a.dataset.p;setPass(false);go('person')}})}
+/* ---------- share your page (v3 screen 42): the story image, your rings small on it; share to instagram, or copy the link ---------- */
+function shareView(d,ui){var p=d.person;
+  var v={route:'share',mark:'← you',back:'you',top:446,h:'share <b>your page.</b>',p:"your link can't be guessed.<br>only people you send it to can open it.",ln:'',
+    meta:ui.copied?'your link is copied':'copy my link',metaTap:'copy',action:{kind:'tap',label:'share to instagram',working:'making your story',to:'shared'},tab:'you',rest:'',story:true};
+  if(ui.just=='shared'){v.h='your story is <b>ready.</b>';v.p='instagram opens with it.<br>post it when you like.';v.action={kind:'link',label:'back to your page →',go:'you'}}
+  return v}
+function storyHTML(d){var p=d.person;return '<div class="sm">orange chowk</div><div class="st"><b>'+p.first+' '+p.last+'</b><span>'+p.craft+', '+p.city+' · '+roomsList(d).length+' rooms</span><em>'+p.link+'</em></div>'}
+/* ---------- your rooms (v3 screens 9-10): every room you've been in, one ring each; the list slides up from the card ---------- */
+function roomsList(d){var past=d.entry&&d.entry.state=='came',g=d.gathering;
+  return past?d.rooms.concat([{id:g.id,name:g.host,kind:g.name,date:g.date,my:'oct 26',city:g.city,people:['p-ka','p-sm','p-rb','p-iv']}]):d.rooms}
+function roomsView(d,ui){var R=roomsList(d);
+  if(!R.length)return {route:'rooms',mark:'orange chowk',top:452,h:'no rooms <b>yet.</b>',p:'every gathering you come to<br>becomes a room here.',ln:d.gathering.stage=='open'?lnk(d.gathering.name+' at '+d.gathering.host+' →','gathering'):'',meta:'',tab:'your rooms',rest:'',action:null};
+  return {route:'rooms',mark:'orange chowk',top:452,h:'your <b>rooms.</b>',p:R.length+' rooms since march 2025.',ln:'',meta:'',tab:'your rooms',rest:'',
+    action:{kind:'sheet',label:'the list ↑',html:'',secs:[{k:'rooms',t:'your rooms',html:R.map(function(r,i){return {r:r,i:i}}).reverse().map(function(o){return '<a href="#" class="row" data-room="'+o.i+'"><span>'+o.r.name+'</span><em>'+o.r.my+'</em></a>'}).join('')}]}}}
+/* ---------- a room (v3 screens 13-14): its ring, the people as bright knots; who was there slides up ---------- */
+function roomView(d,ui){var r=roomsList(d)[ui.roomOpen];
+  return {route:'room',mark:'← your rooms',back:'rooms',top:430,h:'<b>'+r.name+'</b>',p:r.kind+', '+r.date+', '+r.city,ln:'',meta:'',tab:'your rooms',rest:'',
+    action:{kind:'sheet',label:'who was there ↑',html:'',secs:[{k:'who',t:'who was there',html:r.people.map(function(id){var q=d.people[id];return '<a href="#" class="row" data-p="'+id+'"><span>'+q.first+' '+q.last+'<i>'+q.craft+', '+q.city+'</i></span></a>'}).join('')}]
+      .concat(d.notes[r.id]?[{k:'notes',t:'your notes',go:'notes'},{k:'pass',t:'your pass',go:'pass'}]:[])}}}
+/* ---------- a person (v3 screens 17, 21): two rings, you and them. "we connected" merges them; then their links show ---------- */
+function together(d,id){return roomsList(d).filter(function(r){return r.people.indexOf(id)>=0}).length}
+function personView(d,ui){var dq=d.directory.filter(function(m){return m.id==ui.person})[0];
+  if(dq)return {route:'person',mark:'← who pulse found',back:'pulse',top:430,h:'<b>'+dq.first+'</b> '+dq.last,p:dq.craft+', '+dq.city+'<br>'+dq.why+'.',
+    ln:dq.links.map(function(l){return '<span>'+l+'</span>'}).join(' · '),meta:"you haven't met yet",action:null,tab:'pulse',rest:''};   // MVP: connecting = their instagram
+  var q=d.people[ui.person],n=together(d,ui.person),c=d.connections.indexOf(ui.person)>=0,tw=n==1?'one room together':n+' rooms together';
+  var fr={shelf:['← the shelf','shelf'],you:['← you','you']}[ui.pfrom]||['← who was there','room'];
+  var v={route:'person',mark:fr[0],back:fr[1],top:430,h:'<b>'+q.first+'</b> '+q.last,p:q.craft+', '+q.city+'<br>'+(n>1?"you've met "+(n==2?'twice':n+' times')+'.':"you've met once."),
+    ln:q.links.map(function(l){return '<span class="out">'+l+' ↗</span>'}).join('<i class="sep"> · </i>'),meta:tw,tab:'your rooms',rest:'',merged:c};
+  if(c)v.p=q.craft+', '+q.city+'<br>you connected. only you see this.';
+  var me=d.entry&&(d.entry.state=='coming'||d.entry.state=='paid');                     // both coming: told only to people who are coming too
+  if(me&&d.going.indexOf(ui.person)>=0)v.p+='<br>you\'ll both be at '+d.gathering.name+', '+d.gathering.date.split(' ').slice(0,3).join(' ')+'.';
+  /* 6 dec (Raghu): a person's card = rooms together · your notes on them · connected. no follow, no likes, no messages */
+  var R=roomsList(d).map(function(r,i){return {r:r,i:i}}).filter(function(o){return o.r.people.indexOf(ui.person)>=0}).reverse(),N=[];
+  Object.keys(d.notes).forEach(function(kk){d.notes[kk].forEach(function(x){if(x[1].indexOf(q.first)>=0)N.push([kk,x])})});
+  var secs=[{k:'rooms',t:'rooms together',html:R.map(function(o){return '<a href="#" class="row" data-room="'+o.i+'"><span>'+o.r.name+'</span><em>'+o.r.my+'</em></a>'}).join('')},
+    {k:'notes',t:'your notes on '+q.first,html:N.length?N.map(function(x){var rr=d.rooms.filter(function(r){return r.id==x[0]})[0];return '<div class="row nt"><span>'+x[1][1]+'<i>'+(rr?rr.name:'tonight')+', '+x[1][0]+'</i></span></div>'}).join(''):'<div class="row nt"><span>nothing yet.<i>tag '+q.first+' in a note on the night.</i></span></div>'},
+    c?{k:'conn',t:'connected',html:'<div class="sh"><b>you connected.</b><em>only you see this. '+q.first+' is on your page, under people you\'ve met.</em></div>'}
+     :{k:'conn',t:'we connected',html:'<div class="sh"><b>did you two connect?</b><em>only you see this. their dot turns orange on your page.</em><div class="two"><a href="#" class="row-btn" data-conn="1">we connected</a></div></div>'}];
+  v.action={kind:'sheet',label:c?'rooms · notes · connected ↑':'rooms together · notes ↑',html:'',secs:secs};
+  return v}
+/* ---------- notes from a room, and the pass you kept (board: notes, pass) ---------- */
+function curRoom(d){return route=='notes'&&d.entry&&d.entry.state=='came'&&ui.notesTonight?null:roomsList(d)[ui.roomOpen]}
+function notesView(d,ui){var r=ui.notesTonight?null:roomsList(d)[ui.roomOpen],N=r?d.notes[r.id]||[]:d.notes.tonight,name=r?r.name:d.gathering.host,when=r?r.date:d.gathering.date;
+  return {route:'notes',mark:r?'← '+r.name:'← home',back:r?'room':'home',top:136,h:'your notes from <b>'+name+'.</b>',p:when+', '+(N.length==3?'three things':N.length+' things')+' you wrote down.'+
+    '<span class="thread">'+N.map(function(n){return '<label>'+n[0]+'</label><span>'+n[1]+'</span>'}).join('')+'</span>',ln:'',meta:'only you see these',action:null,tab:r?'your rooms':'home',rest:''}}
+function passView(d,ui){var r=roomsList(d)[ui.roomOpen];
+  return {route:'pass',mark:'← '+r.name,back:'room',top:470,h:'your pass from <b>'+r.name+'.</b>',p:r.date+'. you walked in at '+(d.walked_in[r.id]||'4:12 pm')+'.',ln:'',meta:'kept on your page',action:null,tab:'your rooms',rest:'',story:'pass'}}
+/* ---------- at the door (board: door): your pass drawn in dots, full screen. short card, nothing to do ---------- */
+function doorView(d,ui){var g=d.gathering;
+  return {route:'door',mark:'← tonight',back:'home',top:500,h:'show this at the <b>door.</b>',p:g.name+', '+g.date+'.',ln:'',meta:d.person.first+' '+d.person.last,action:null,tab:'home',rest:'',story:'pass'}}
+/* ---------- edit your page (board: yedit): the card opens with your fields and the quiet settings. port: PUT /api/me/page ---------- */
+var YSET={show:['on','off'],mails:['gatherings only','everything','none']};
+function yeditSheet(d,ui){var p=d.person,y=ui.y||(ui.y={show:0,mails:0,del:0});
+  function f(l,k,v){return '<label>'+l+'</label><input class="ans" data-f="'+k+'" value="'+String(v).replace(/"/g,'&quot;')+'" autocomplete="off">'}
+  return '<div class="sh ye"><b>your page</b><em>what members and the people in your rooms see.</em>'+f('what you make','craft',p.craft)+f('city','city',p.city)+f('links','links',p.links.join(' · '))+
+    '<div class="tg"><a href="#" data-t="show">show me to people in my rooms<b>'+YSET.show[y.show]+'</b></a><a href="#" data-t="mails">mails from us<b>'+YSET.mails[y.mails]+'</b></a>'+
+    '<a href="#" data-t="del">delete my account<em>'+(y.del==0?"we'll ask once more":y.del==1?'tap again to delete':'sample only, nothing deleted')+'</em></a></div></div>'}
+function yeditView(d,ui){return {route:'yedit',mark:'← you',back:'you',top:300,h:'your <b>page.</b>',p:'',ln:'',meta:'',tab:'you',rest:'',action:{kind:'sheet',label:'edit ↑',html:yeditSheet(d,ui)},autoOpen:true}}
+/* ---------- i was there (board: there): the story image of the room as dust, your dot in orange. no names, no numbers ---------- */
+function thereView(d,ui){var g=d.gathering;
+  var v={route:'there',mark:'← home',back:'home',top:446,h:'post <b>the room.</b>',p:'the room as it sat, you in it.<br>no names, no numbers.',ln:'',meta:'save image',metaTap:'save',
+    action:{kind:'tap',label:'share to instagram',working:'making your story',to:'shared'},tab:'home',rest:'',story:'there'};
+  if(ui.just=='shared'){v.h='your story is <b>ready.</b>';v.p='instagram opens with it.<br>post it when you like.';v.action={kind:'link',label:'back home →',go:'home'}}
+  return v}
+/* ---------- pulse (redesign, 5 dec): the dust as a slowly turning sphere. one question per screen, words under the sphere.
+   onboarding: hi · what it knows · what are you making · your page forms (slide: this is me). then: who are you looking for?
+   asking sends your words up into the sphere (the light rule); the people it finds come out of it as bright dots. */
+/* pulse (redo, 5 dec, Raghu: "fix everything"). typing is the main thing, so the ask sits on the page under the sphere and the
+   card stays closed; what pulse found is a list in the card; the card's titles are your asks and what pulse remembers.
+   onboarding is three beats: hi (what pulse knows) · what are you making · your page forms (slide: this is me). */
+function pulseSecs(d,ui){var P=d.pulse;
+  return [{k:'asks',t:'your asks',html:(ui.asks.length?ui.asks.map(function(q){return '<a href="#" class="row" data-ask="'+q.replace(/"/g,'&quot;')+'"><span>'+q+'</span><em>→</em></a>'}).join(''):'<div class="row"><span style="color:var(--sec)">nothing asked yet</span></div>')},
+    {k:'mem',t:'what pulse remembers',html:P.remembers.map(function(r,i){return '<div class="row"><span>'+r[0]+'<i>'+r[1]+'</i></span><a href="#" class="rm" data-rm="'+i+'">remove</a></div>'}).join('')+'<div class="row" style="border:0"><span style="font-size:13px;color:var(--sec)">only you and pulse see this. it learns from your notes and what you tell it after each gathering.</span></div>'}]}
+function pulseView(d,ui){var p=d.person,P=d.pulse,s=ui.pstep||(P.ready?'ask':'hi');
+  var v={route:'pulse',mark:'pulse',top:452,h:'',p:'',ln:'',meta:'',action:null,tab:'pulse',rest:''};
+  if(s=='hi'){v.h='hi, <b>'+p.first+'.</b>';v.p="i'm pulse. i'll write your page<br>and help you find people.";v.meta='members only';v.action={kind:'link',label:'begin →',step:'making'};return v}
+  if(s=='making'){v.h='what are you <b>making</b> these days?';v.input={id:'pm',hint:'in your own words',val:ui.making||'furniture, mostly reclaimed teak'};v.meta='pulse writes your page from it';v.ln='<span style="color:var(--sec)">i know '+P.knows.split('<br>')[0]+'</span>';v.action={kind:'link',label:'next →',step:'page'};return v}
+  if(s=='page'){v.top=404;v.h='<b>'+p.first+'</b> '+p.last;v.p=P.page.join('<br>');v.meta='change a line';v.metaTap='edit';
+    v.action={kind:'slide',label:'this is me',working:'saving your page',to:'pulse-ready'};return v}
+  if(s=='looking'){v.h='pulse is <b>looking.</b>';v.p=ui.query;return v}
+  if(s=='found'){var F=ui.found||[];v.mark='← ask again';v.back='pulse';v.top=440;v.h=bold(ui.query.replace(/^(.*?)( in [a-z ]+)?$/,function(m,a,b){return '*'+a+'*'+(b||'')}))+'.';
+    v.p=F.length?'pulse found a few people.':'pulse found no one yet.<br>try it in other words.';v.meta='from what members told pulse';
+    v.action=F.length?{kind:'sheet',label:'who pulse found ↑',html:'',secs:[{k:'found',t:'who pulse found',html:F.map(function(q){return '<a href="#" class="row" data-p="'+q.id+'"><span>'+q.first+' '+q.last+'<i>'+q.why+'</i></span></a>'}).join('')}]}:null;return v}
+  v.h='who are you <b>looking for?</b>';v.input={id:'pq',hint:'ask in your own words',val:ui.query||''};v.pageAsk=true;
+  v.ln=['sustainable architects in jaipur','a photographer in delhi'].map(function(e){return '<a href="#" class="ex">'+e+'</a>'}).join(' · ')+'<br><a href="#" class="go ask-go"><span>ask pulse →</span></a>';
+  v.meta='';v.action={kind:'sheet',label:'your asks · memory ↑',html:'',secs:pulseSecs(d,ui)};return v}
+function askNow(){var q=(ui.query||'').trim();if(!q||busy)return;ui.asks=ui.asks.filter(function(x){return x!=q});ui.asks.unshift(q);ui.asks=ui.asks.slice(0,8);
+  setPass(false);ui.pstep='looking';swap();setTimeout(function(){ui.found=search(q).map(function(m){return m});ui.pstep='found';swap()},RM?0:1500)}   // port: POST /api/pulse/ask {q} -> 5-10 members, why each; a daily cap
+function lnkPlain(l,step){return '<a href="#" class="mstep" data-step="'+step+'">'+l+'</a>'}
+function search(q){var w=q.toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(function(x){return x.length>2&&['the','and','who','for','someone','looking'].indexOf(x)<0}).map(function(x){return x.replace(/s$/,'')});
+  return DATA.directory.map(function(m){var sc=0;w.forEach(function(x){if(m.tags.indexOf(x)>=0)sc++});return {m:m,sc:sc}}).filter(function(o){return o.sc>=Math.min(2,w.length)}).sort(function(a,b){return b.sc-a.sc}).slice(0,6).map(function(o){return o.m})}   // 5 to 10 at most, never a total
+/* ---------- becoming a member (the rite of joining, from claude/design/membership, 5 dec; club name still open: CLUB) ----------
+   the door (from your page) · three questions, one at a time · it's with us (we read by hand) · our yes, signed, with the price ·
+   the rite: the ring makes room, your dot crosses in, you get your number · make your mark (shaped once) · yours.
+   insiders (came to a gathering) skip the questions: the door is already open. on the card rule: info on the page, actions in
+   the card; questions keep it open; our yes opens it by itself. port: POST /api/membership/apply {answers}; our yes is a
+   person's note + a pay link (we approve by hand); POST /api/membership/pay -> number; PUT /api/me/mark. */
+var CLUB='the club',JQ=[{q:'what do you <b>make?</b>',hint:'in your own words',from:'make',note:'from your page. change it if you like.'},
+  {q:'what conversation do you <b>keep having?</b>',hint:'with yourself, or anyone who listens',note:'take your time. a few lines is plenty.'},
+  {q:'what would you <b>bring</b> to the room?',hint:'a workshop, a skill, honest feedback',note:'the last one.'}];
+function joinView(d,ui){var p=d.person,s=ui.jstep||'door',ins=d.entry&&d.entry.state=='came';
+  var v={route:'join',mark:'← you',back:'you',top:452,h:'',p:'',ln:'',meta:'',action:null,tab:'you',rest:''};
+  if(s=='door'){v.h=ins?"you've been in the <b>room.</b>":CLUB+'<b>.</b>';
+    v.p=ins?"so the door is already open.<br>no questions.":'a small circle of people who keep coming<br>back, from wherever they are.';
+    v.meta='₹1,000 a year · gatherings paid as you go';v.ln=ins?'':'<span style="color:var(--sec)">we read every answer · we write back by hand</span>';
+    v.action=ins?{kind:'slide',label:'pay and join',working:'making room',to:'join-pay'}:{kind:'tap',label:'ask to join',working:'',to:'join-q',opens:true};return v}
+  if(s=='q'){var i=ui.jq||0,Q=JQ[i];v.mark='← '+CLUB;v.h=Q.q;v.input={id:'jq',hint:Q.hint,val:ui.janswers[i]!=null?ui.janswers[i]:(Q.from?p[Q.from]:'')};
+    v.meta=(i+1)+' of '+JQ.length+' · '+Q.note;v.action=i<JQ.length-1?{kind:'link',label:'next →',jnext:true}:{kind:'slide',label:'send',working:'sending your answers',to:'join-send'};return v}
+  if(s=='sent'){v.mark='orange chowk';v.back=null;v.h="it's with <b>us</b> now.";v.p="we read every answer by hand.<br>you'll hear from us within a week,<br>by mail and on whatsapp.";
+    v.ln='<a href="#" class="go j-demo"><span>sample: our yes arrives →</span></a>';return v}
+  if(s=='yes'){v.mark='orange chowk';v.back=null;v.h='yes, <b>'+p.first+'.</b>';v.p="your answer about honest feedback<br>stayed with us. we'd like you in "+CLUB+'.';v.ln='<span style="color:var(--sec)">Raghu, for orange chowk</span>';
+    v.meta='₹1,000 · one year';v.action={kind:'slide',label:'pay and join',working:'making room',to:'join-pay'};return v}
+  if(s=='in'){v.mark='orange chowk';v.back=null;v.joined=true;v.h="you're in "+CLUB+'<b>.</b>';v.p='number 148.<br>yours for as long as you stay.';
+    v.ln='<a href="#" class="go j-mark"><span>make your mark →</span></a>';return v}
+  if(s=='mark'){v.mark=CLUB;v.back=null;v.h='make your <b>mark.</b>';v.p='move a finger through the dust round your dot.<br>let go when it feels like yours.';v.meta='you can shape it once · only you will have this one';
+    v.action={kind:'slide',label:'keep it',working:'keeping your mark',to:'join-keep'};return v}
+  v.mark=CLUB;v.back=null;v.h='this is <b>yours.</b>';v.p='it sits beside your name: on your page,<br>on your card, in '+CLUB+'.';
+  v.ln='<a href="#" class="go j-home"><span>to your home →</span></a>';return v}
+function view(){if(route=='gathering')return payFail(gatheringView(DATA,ui));var f={one:oneView,shelf:shelfView,join:joinView,door:doorView,yedit:yeditView,pulse:pulseView,notes:notesView,pass:passView,there:thereView,rooms:roomsView,room:roomView,person:personView,home:homeView,you:youView,share:shareView,gathering:gatheringView}[route];return f(DATA,ui)}
+
+/* ---------- the write. port: POST /api/gatherings/:id/entry {to, answers} -> the new data ---------- */
+OCPeople.commit=function(v){var to=v.action.to;
+  if(to=='coming'&&DATA.payFails){DATA.payFails=false;return new Promise(function(ok){setTimeout(function(){ui.failed=true;ok(view())},300)})}   // sample: one failed payment
+  if(to=='coming')ui.failed=false;
+  if(to=='connect'){merge={t0:performance.now()+(RM?0:4600),d:RM?1:2200,from:0,to:1};
+    return new Promise(function(ok){setTimeout(function(){DATA.connections.push(ui.person);ok(view())},300)})}   // port: POST /api/me/connections {person}
+  if(to=='search'){ui.query=($('pq')||{}).value||ui.query||'';var F=search(ui.query);
+    ui.found=F;ui.foundShow=false;later(function(){ui.foundShow=true;foundAt=performance.now()},5600);                                                  // their dots leave the sphere as the light lands
+    return new Promise(function(ok){setTimeout(function(){ui.pstep='found';ok(view())},300)})}                     // port: POST /api/pulse/ask {q} -> 5-10 members, why each
+  if(to=='pulse-ready')return new Promise(function(ok){setTimeout(function(){DATA.pulse.ready=true;ui.pstep='ask';ok(view())},300)});   // port: PUT /api/me/page
+  if(to=='join-send')return new Promise(function(ok){setTimeout(function(){ui.jstep='sent';ok(view())},300)});
+  if(to=='join-pay')return new Promise(function(ok){setTimeout(function(){ui.jstep='in';DATA.person.role='member';DATA.person.member_since='dec 2026';ok(view())},300)});   // the rite: the ring makes room, your dot crosses in
+  if(to=='join-keep')return new Promise(function(ok){setTimeout(function(){ui.jstep='kept';ok(view())},300)});
+  if(to=='shared')return new Promise(function(ok){setTimeout(function(){ui.just='shared';ok(view())},300)});        // port: the story image, then instagram's share
+  var ans=v.ask?DATA.gathering.questions.map(function(q,i){return {q:q.q,a:ui.answers[i]||(q.from?DATA.person[q.from]:'')}}):[];
+  return new Promise(function(ok){setTimeout(function(){DATA.entry={state:to,answers:ans};ui.asking=false;ui.just=route=='gathering'?to:null;ok(view())},300)})};
+
+/* ---------- render a view into the shared skeleton ---------- */
+function dots(pts,r){return '<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">'+pts.map(function(q){return '<circle cx="'+q[0]+'" cy="'+q[1]+'" r="'+r+'"/>'}).join('')+'</svg>'}
+var ringI=[],gridI=[];for(var i=0;i<10;i++){var a=i/10*6.283-1.571;ringI.push([11+Math.cos(a)*8,11+Math.sin(a)*8])}for(var a2=0;a2<3;a2++)for(var b2=0;b2<3;b2++)gridI.push([5+a2*6,5+b2*6]);
+var orbI=(function(){var o='<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">';for(var i=0;i<46;i++){var z=1-2*(i+.5)/46,r=Math.sqrt(1-z*z),a=i*2.39996;o+='<circle cx="'+(11+Math.cos(a)*r*9).toFixed(2)+'" cy="'+(11+z*9).toFixed(2)+'" r="'+(.5+.5*r).toFixed(2)+'"/>'}return o+'</svg>'})();   // pulse: a tiny sphere of dots
+function nav(on,role){var N2=role=='free'?[['home',dots(ringI,1.3)],['your rooms',dots(gridI,1.4)],['you',dots([[11,11]],3)]]:[['home',dots(ringI,1.3)],['pulse',orbI],['you',dots([[11,11]],3)]];
+  return N2.map(function(n){return '<a href="#" data-to="'+n[0]+'"'+(n[0]==on?' aria-current="page"':'')+'>'+n[1]+'<span>'+n[0]+'</span></a>'}).join('')}
+function passHTML(d){var g=d.gathering;return '<h2>show this at the <b>door.</b></h2>'+qr()+'<p>'+d.person.first+' '+d.person.last+'<br>'+g.name+', '+g.date+'</p><small>paid '+rupees(g.price)+' · the receipt is in your mail</small>'}
+var SC=$('scroll');
+function toTop(){SC.scrollTo({top:0,behavior:RM?'auto':'smooth'})}
+function toRest(){SC.scrollTo({top:$('rest').offsetTop-40,behavior:RM?'auto':'smooth'})}
+OCPeople.render=function(v){var A=v.action;
+  $('mark').innerHTML=v.back?'<a href="#" id="back">'+v.mark+'</a>':v.mark;$('h1').innerHTML=v.h;
+  if(v.input&&v.input.type=='code'){var I=v.input;
+    $('p1').innerHTML=(v.p?v.p:'')+'<span class="otp" id="otp"><i></i><i></i><i></i><i></i><i></i><i></i><input id="'+I.id+'" aria-label="the six-digit code" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="6"></span>';
+    var O=$(I.id),B=$('otp').querySelectorAll('i');
+    function paint(){var t=O.value,f=document.activeElement==O;B.forEach(function(b,i){b.textContent=t[i]||'';b.classList.toggle('on',f&&i==Math.min(t.length,5))})}
+    O.oninput=function(){var t=O.value.replace(/\D/g,'').slice(0,6);if(O.value!=t)O.value=t;paint();if(t.length==6&&I.done)I.done()};
+    O.onfocus=O.onblur=paint;O.onkeydown=function(e){if(e.key=='Enter'){e.preventDefault();if(I.done)I.done()}};paint()}else
+  if(v.input){var I=v.input;$('p1').innerHTML=(v.p?v.p:'')+'<input class="ans" id="'+I.id+'" placeholder="'+I.hint+'" value="'+(I.val||'').replace(/"/g,'&quot;')+'" '+({email:'type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false"',code:'inputmode="numeric" autocomplete="one-time-code" maxlength="6"'}[I.type]||'autocomplete="off"')+'>';
+    $(I.id).oninput=function(){if(I.id=='pq')ui.query=this.value;else if(I.id=='pm')ui.making=this.value};
+    $(I.id).onkeydown=function(e){if(e.key=='Enter'){e.preventDefault();if($('tap'))$('tap').click();else if($('lnk'))$('lnk').click()}}}else
+  if(v.ask){var q=v.ask,val=ui.answers[v.askI]!=null?ui.answers[v.askI]:q.from?DATA.person[q.from]:'';
+    $('p1').innerHTML='<input class="ans" id="ans" aria-label="'+q.q+'" placeholder="'+q.hint+'" value="'+val.replace(/"/g,'&quot;')+'" autocomplete="off">';
+    $('ans').oninput=function(){ui.answers[v.askI]=this.value}}else $('p1').innerHTML=v.p;
+  $('ln').innerHTML=v.ln||'';$('ln').onclick=v.route=='gathering'?toRest:null;
+  $('rest').innerHTML=v.rest===true?restHTML(DATA.gathering):(v.rest||'');SC.style.overflowY=v.rest?'auto':'hidden';
+  document.querySelectorAll('.who').forEach(function(a){a.onclick=function(e){e.preventDefault();ui.pfrom=route;ui.person=a.dataset.p;go('person')}});
+  if(v.route=='person'&&v.merged&&!merge)st.m=1;
+  if(v.metaHTML)$('meta').innerHTML=v.meta;else $('meta').textContent=v.meta;$('meta').style.opacity=1;pill.to=0;$('nav').innerHTML=v.nonav?'':nav(v.tab,DATA.person.role);$('nav').style.visibility=v.nonav?'hidden':'';
+  $('act').innerHTML=!A?'':A.kind=='slide'?'<div class="track" id="track"><span id="lbl">'+A.label+'</span><span class="thumb" id="thumb" role="slider" aria-label="'+A.label+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"></span></div>'
+    :A.kind=='tap'?'<button type="button" class="tap" id="tap">'+A.label+'</button>'
+    :A.kind=='pass'||A.kind=='sheet'?'<button type="button" class="hint" id="hint" aria-label="'+(A.kind=='pass'?'slide up for your pass':A.label)+'">'+A.label+'</button>'
+    :'<a class="lnk" href="#" id="lnk">'+A.label+'</a>';
+  document.querySelectorAll('#nav a').forEach(function(a){a.onclick=function(e){e.preventDefault();var to=a.dataset.to;
+    if(to=='your rooms')to='rooms';if(to=='pulse'){if(route=='pulse'){ui.pstep=null;ui.found=null;swap()}else{ui.pstep=null;go('pulse')}return}if(to=='home'||to=='you'||to=='rooms'){if(route==to&&ui.just){ui.just=null;swap()}else go(to)}}});   // rooms and pulse join the app next
+  if($('thumb'))slide($('thumb'),v);
+  if($('tap')){tapBtn($('tap'),v,!A.opens);if(A.opens)$('tap').addEventListener('click',function(){if(A.to=='join-q'){ui.jstep='q';ui.jq=0;swap();return}ui.asking=1;ui.answers=[];toTop();swap()})}
+  if($('lnk'))$('lnk').onclick=function(e){e.preventDefault();if(A.fn){A.fn();return}if(A.step){ui.pstep=A.step;swap();return}if(A.next){ui.asking++;swap();return}if(A.scroll)toRest();else if(A.go==route){ui.just=null;swap()}else if(A.go){if(A.room!=null)ui.roomOpen=A.room;go(A.go)}};
+  if($('hint'))$('hint').addEventListener('keydown',function(e){if(e.key=='Enter'||e.key==' '||e.key=='ArrowUp'){e.preventDefault();sheetGo(sheet.target?0:OPEN)}});
+  if(A&&A.kind=='pass')$('pass').innerHTML=passHTML(DATA);
+  if(A&&A.kind=='sheet')$('pass').innerHTML=A.html;
+  setPass(!!(A&&(A.kind=='pass'||A.kind=='sheet')));
+  document.querySelectorAll('#pass .row').forEach(function(a){a.onclick=function(e){e.preventDefault();e.stopPropagation();
+    if(a.dataset.room!=null&&a.dataset.room!==undefined&&a.dataset.room!=''){ui.roomOpen=+a.dataset.room;setPass(false);go('room')}else if(a.dataset.p){ui.person=a.dataset.p;setPass(false);go('person')}}});
+  var M=$('meta');M.classList.toggle('tap',!!v.metaTap);M.onclick=v.metaTap=='edit'?function(){ui.pstep='making';swap()}:v.metaTap=='save'?function(){M.textContent='saved to your photos'}:v.metaTap=='copy'?function(){try{navigator.clipboard.writeText('https://'+DATA.person.link).catch(function(){})}catch(e){}ui.copied=true;M.textContent='your link is copied'}:null;
+  $('story').innerHTML=v.story=='pass'?'<div class="bare">'+qr()+'</div>':v.story=='there'?'<div class="sm">orange chowk</div><div class="st"><span style="color:var(--title)">'+DATA.person.first+' '+DATA.person.last+'</span><b>was there.</b><span>'+DATA.gathering.name+' at '+DATA.gathering.host+' · '+DATA.gathering.date+'</span><em>orangechowk.com</em></div>':v.story?storyHTML(DATA):'';
+  $('story').classList.toggle('on',!!v.story);$('story').classList.toggle('nob',v.story=='pass');$('story').classList.toggle('big',v.route=='door');
+  document.querySelectorAll('#words .go').forEach(function(a){a.onclick=function(e){e.preventDefault();ui.notesTonight=route=='home';go(a.dataset.go)}});
+  sheetWire(v);
+  document.querySelectorAll('.ye-go').forEach(function(a){a.onclick=function(e){e.preventDefault();go('yedit')}});
+  yeWire();if(v.autoOpen)setTimeout(function(){sheetGo(OPEN)},RM?0:260);
+  document.querySelectorAll('#ln .ex').forEach(function(a){a.onclick=function(e){e.preventDefault();ui.query=a.textContent;$('pq').value=ui.query}});
+  document.querySelectorAll('.mstep').forEach(function(a){a.onclick=function(e){e.preventDefault();e.stopPropagation();ui.pstep=a.dataset.step;swap()}});
+  document.querySelectorAll('#pass .rm').forEach(function(a){a.onclick=function(e){e.preventDefault();e.stopPropagation();DATA.pulse.remembers.splice(+a.dataset.rm,1);$('pass').innerHTML=view().action.html;sheetWire(v);OCPeople.render&&0}});
+  $('rest').classList.toggle('feedm',v.route=='shelf');
+  if(v.route=='shelf'){var sq=$('sq');sq.oninput=function(){ui.sq=sq.value;var y=SC.scrollTop,pos=sq.selectionStart;$('rest').innerHTML=shelfHTML(DATA,ui);shelfWire();var s2=$('sq');s2.focus();s2.setSelectionRange(pos,pos);SC.scrollTop=y};shelfWire()}
+  document.querySelectorAll('#rest [data-go]').forEach(function(a){a.onclick=function(e){e.preventDefault();go(a.dataset.go)}});
+  document.querySelectorAll('.ln-rooms').forEach(function(a){a.onclick=function(e){e.preventDefault();go('rooms')}});
+  cueSet();revealSet();st.joined=!!v.joined;
+  if($('back'))$('back').onclick=function(e){e.preventDefault();if(ui.asking){ui.asking=ui.asking>1?ui.asking-1:false;swap()}else if(route=='pulse'&&v.back=='pulse'){ui.pstep='ask';ui.found=null;swap()}else{if(v.back=='pulse'){ui.pstep='found'}go(v.back)}};
+  $('act').onpointerdown=function(){if(SC.scrollTop>0&&A&&A.kind!='link')toTop()};
+  $('words').style.paddingTop=v.top+'px'};
+/* a calm change of screen inside the page (asking <-> the page): words fade, swap, return */
+function swap(){var w=$('words');w.classList.add('fade');$('rest').style.opacity=0;
+  setTimeout(function(){OCPeople.render(view());w.classList.remove('fade');$('rest').style.opacity=1;if($('ans')&&!RM&&ui.asking>1)$('ans').focus({preventScroll:true})},RM?0:450)}
+/* the dust scrolls with the page and dims as it goes, so words never sit inside the picture */
+SC.addEventListener('scroll',function(){var s=SC.scrollTop;cv.style.transform='translateY('+(-s)+'px)';if(!ui.asking)cv.style.opacity=Math.max(0,1-s/460);cueSet()},{passive:true});
+function cueSet(){$('cue').style.opacity=(route=='gathering'||route=='home')&&!ui.asking&&!busy&&$('rest').innerHTML&&SC.scrollTop<24?1:0}
+var IO=window.IntersectionObserver?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');IO.unobserve(e.target)}})},{root:SC,threshold:.3}):null;
+function revealSet(){document.querySelectorAll('.sec').forEach(function(s){if(IO&&!RM)IO.observe(s);else s.classList.add('in')})}
+/* ---------- the new shapes (join oc-people.js once Raghu says yes) ---------- */
+function ringAt(j){var a=j*2.4+.6,dd=20+j*11;return [195+Math.cos(a)*dd*1.15,250+Math.sin(a)*dd*1.05,9+((j*7)%3)*3.5]}   // your rooms: a loose spiral, the newest outermost
+SH.rooms=function(p,t){if(!roomsList(DATA).length){var th0=p.u*6.2832,r0=64+p.g*2;return [195+Math.cos(th0)*r0,260+Math.sin(th0)*r0,.18,false,0,0]}var M=roomsList(DATA).length,j=Math.min(M-1,Math.floor(p.u*M)),c=ringAt(j),th=p.w*6.2832+t*.04*(j%2?1:-1),r=c[2]+p.g*1.1;
+  return [c[0]+Math.cos(th)*r,c[1]+Math.sin(th)*r,.55+.35*(j/M),false,0,0]};
+SH.room=function(p,t){var r0=roomsList(DATA)[ui.roomOpen],n=r0.people.length,cx=195,cy=260,R=100,th=p.u*6.2832,k2=Math.floor(p.u/.012);
+  if(k2<n){var a=-1.2+k2*(6.2832/n)+.3;return [cx+Math.cos(a)*R+p.g*1.1,cy+Math.sin(a)*R+p.g2*1.1,1.6,false,0,0]}   // a person: a small bright knot in the ring
+  var wob=2.4*Math.sin(3*th+t*.25)+1.6*Math.sin(5*th-t*.18),r=R+p.g*3.4+wob;if(p.w<.1)r+=Math.abs(p.g2)*10;
+  return [cx+Math.cos(th)*r,cy+Math.sin(th)*r,.5,false,(cx-Math.cos(th)*r)/r,0]};
+SH.share=function(p,t){var cx=195,cy=214,n=Math.min(6,Math.floor(Math.sqrt(p.u)*7)),R=7+n*8.5,dir=n%2?-1:1,th=p.w*6.2832+dir*t*(.05+.012*(6-n));   // your rings, small, on the story
+  var r=R+p.g*.9;return [cx+Math.cos(th)*r,cy+Math.sin(th)*r,.55,false,0,0]};
+SH.join=function(p,t,st){return (ui.jstep=='mark'||ui.jstep=='kept'?SH.you:SH.home)(p,t,st)};
+var person0=SH.person;SH.person=function(p,t,s){var r=person0(p,t,s);if(s.m>=.95)r[3]=false;return r};   // merged rings stay cream (no still warm tint, 4 dec)
+var youAt0=youAt;youAt=function(k,st){if(k=='rooms'&&!roomsList(DATA).length)return [195,324];if(k=='rooms'){var c=ringAt(roomsList(DATA).length-1);return [c[0],c[1]+c[2]+7]}if(k=='room')return [195,370];if(k=='pulse')return [195,370];if(k=='share')return [195,214];if(k=='there')return [195,214+56];if(k=='notes'||k=='pass'||k=='door'||k=='yedit'||k=='shelf')return [195,-20];if(k=='one')return [195,250];if(k=='join')return ui.jstep=='mark'||ui.jstep=='kept'?[195,300]:youAt0('home',st);return youAt0(k,st)};
+/* the card's small forms: a note, the closing answer, how was it. sample: they change local state only (port: POST each) */
+function sheetWire(v){var ni=$('note-in');if(ni)ni.onkeydown=function(e){if(e.key=='Enter'&&ni.value.trim()){var h=new Date(),tm=((h.getHours()%12)||12)+':'+('0'+h.getMinutes()).slice(-2)+' pm';
+    DATA.notes.tonight.push([tm,ni.value.trim()]);$('pass').innerHTML=notesSheet(DATA);sheetWire(v);setTimeout(function(){$('note-in').focus()},0)}};
+  document.querySelectorAll('#pass .pick').forEach(function(a){a.onclick=function(e){e.preventDefault();document.querySelectorAll('#pass .pick').forEach(function(b){b.classList.toggle('on',b==a)})}});
+  document.querySelectorAll('#pass .row-btn').forEach(function(a){a.onclick=function(e){e.preventDefault();
+    if(a.dataset.ans)ui.answered=a.dataset.ans=='keep'?'kept · only you see it':'shared with the room';if(a.dataset.how)ui.how=a.dataset.how;
+    sheetGo(0);setTimeout(function(){swap()},500)}});
+  document.querySelectorAll('#pass input,#pass textarea').forEach(function(el){el.addEventListener('pointerdown',function(e){e.stopPropagation()})})}
+var sd0=sheetDraw;sheetDraw=function(){sd0();var o=passPr>.5;$('pass').style.pointerEvents=o?'auto':'none';$('nav').style.pointerEvents=o?'none':'';$('meta').style.visibility=passPr>.25?'hidden':'';var yt=$('you-top');if(yt){yt.style.opacity=1-Math.min(1,passPr*2);yt.style.pointerEvents=passPr>.3?'none':''}};   // only the open card's lists take touches
+function yeWire(){document.querySelectorAll('#pass .ye input').forEach(function(el){el.oninput=function(){var k=el.dataset.f;if(k=='links')DATA.person.links=el.value.split(/\s*·\s*/).filter(Boolean);else DATA.person[k]=el.value}});   // port: PUT /api/me/page
+  document.querySelectorAll('#pass .ye [data-t]').forEach(function(a){a.onclick=function(e){e.preventDefault();e.stopPropagation();var y=ui.y,t=a.dataset.t;
+    if(t=='del')y.del=Math.min(2,y.del+1);else y[t]=(y[t]+1)%YSET[t].length;$('pass').innerHTML=yeditSheet(DATA,ui);yeWire();sheetWire({})}})}
+SH.door=function(p,t){return SH.pass(p,t)};
+var foundAt=0;
+SH.pulse=function(p,t){var cx=195,cy=250,R=96,F=ui.found&&ui.foundShow!==false&&route=='pulse'?ui.found.length:0,k3=Math.floor(p.u/.014);
+  if(k3<F){var a=-Math.PI/2+(k3+.5)*(6.2832/F),q=Math.min(1,(performance.now()-foundAt)/2400),e=q*q*(3-2*q),rr=R*.4+(R+44-R*.4)*e;   // a person found: a bright knot leaves the sphere
+    return [cx+Math.cos(a+t*.03)*rr+p.g*1.2,cy+Math.sin(a+t*.03)*rr*.92+p.g2*1.2,1.7,false,0,0]}
+  var z=2*p.u-1,ph=p.w*6.2832+t*.11,r=Math.sqrt(Math.max(0,1-z*z)),x3=r*Math.cos(ph),y3=z,z3=r*Math.sin(ph);
+  var tl=.35,y4=y3*Math.cos(tl)-z3*Math.sin(tl),z4=y3*Math.sin(tl)+z3*Math.cos(tl),wob=1+.025*Math.sin(3*ph+t*.4)+.02*Math.sin(5*z+t*.3);
+  var rim=1-Math.abs(z4);return [cx+x3*R*wob+p.g*1.4,cy+y4*R*wob+p.g2*1.4,(.3+.85*Math.pow(rim,1.6))*(z4>0?1:.7),false,0,0]};   // volume: bright rim, see-through middle
+SH.quiet=function(p,t){var X=20+p.u*350,Y=90+p.w*330,tw=.5+.5*Math.sin(t*.3+p.u*40);return [X+Math.sin(t*.05+p.w*9)*4,Y,.1+.08*tw,false,0,0]};   // the dust steps back: a faint field
+/* one thing today: the dust draws in to one small bright knot, the rest a faint field */
+SH.one=function(p,t){if(p.u<.3){var th=p.w*6.2832,r=Math.sqrt(p.u/.3)*30+p.g*1.4;return [195+Math.cos(th+t*.03)*r,250+Math.sin(th+t*.03)*r,.32+.4*(1-r/34),false,0,0]}return SH.quiet(p,t)};
+/* the shelf: three hairline shelves of dots, a few things resting on them as small clumps */
+SH.shelf=function(p,t){return SH.quiet(p,t)};   // the feed is the picture: the dust steps back
+SH.notes=SH.quiet;SH.yedit=SH.quiet;
+SH.pass=function(p,t){var X=20+p.u*350,Y=60+p.w*440,tw=.5+.5*Math.sin(t*.3+p.u*40);return [X,Y,.05+.04*tw,false,0,0]};
+SH.there=function(p,t){var cx=195,cy=214,R=56,th=p.u*6.2832,r=R+p.g*2.6+1.4*Math.sin(3*th+t*.25);if(p.w<.1)r+=Math.abs(p.g2)*7;return [cx+Math.cos(th)*r,cy+Math.sin(th)*r,.6,false,0,0]};
+/* moving between screens: the words step back, the dust morphs from one shape to the next, the new words arrive */
+function go(r){if(busy||r==route)return;var from=route;route=r;ui.asking=false;ui.just=null;ui.copied=false;var w=$('words');w.classList.add('fade');$('rest').style.opacity=0;$('act').style.opacity=0;$('meta').style.opacity=0;
+  SC.scrollTo({top:0,behavior:'auto'});SC.dispatchEvent(new Event('scroll'));morphTo(r);
+  setTimeout(function(){OCPeople.render(view());w.classList.remove('fade');$('rest').style.opacity=1;$('act').style.opacity=1},RM?0:700)}
+
+/* ---------- design only: sample states (the port drops this) ---------- */
+var ROLES=[['free account','free'],['member','member']];
+function jump(to){momentReset();DATA.today=to;DATA.entry={state:to=='after'?'came':'coming'};ui.answered=null;ui.how=null;ui.just=null;ui.roomOpen=roomsList(DATA).length-1;route='home';morphTo('home');SC.scrollTop=0;SC.dispatchEvent(new Event('scroll'));OCPeople.render(view())}
+function start(role){momentReset();DATA.person.role=role;DATA.entry=null;DATA.today='before';ui={asking:false,just:null,roomOpen:8,person:'p-ka',answers:[],asks:[],janswers:[]};DATA.connections=[];DATA.pulse.ready=false;
+  document.querySelectorAll('#states button[data-r]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.r==role)});
+  route='home';morphTo('home');SC.scrollTop=0;SC.dispatchEvent(new Event('scroll'));OCPeople.render(view())}
+$('states').innerHTML='<span>prototype, sample data:</span>'+ROLES.map(function(s){return '<button type="button" data-r="'+s[1]+'">'+s[0]+'</button>'}).join('')+'<button type="button" id="day">the day</button><button type="button" id="here">in the room</button><button type="button" id="close">before we close</button><button type="button" id="after">after</button><button type="button" id="again">start again</button><button type="button" id="fresh">new account</button><button type="button" id="none">nothing open</button><button type="button" id="ntt">not this time</button><button type="button" id="pfail">payment fails</button><span>·</span><button type="button" id="th-dark" data-th="dark">dark</button><button type="button" id="th-light" data-th="light">light</button>';
+function theme(m){if(OCPeople.theme)OCPeople.theme(m);else document.documentElement.setAttribute('data-theme',m);document.querySelectorAll('#states button[data-th]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.th==m)});
+  try{var q=new URLSearchParams(location.search);if(m=='light')q.set('theme','light');else q.delete('theme');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash)}catch(e){}}
+document.querySelectorAll('#states button[data-th]').forEach(function(b){b.onclick=function(){theme(b.dataset.th)}});
+theme(/theme=light/.test(location.search)?'light':'dark');
+document.querySelectorAll('#states button[data-r]').forEach(function(b){b.onclick=function(){start(b.dataset.r)}});
+$('again').onclick=function(){DATA.fresh=false;DATA.rooms=ROOMS0;DATA.gathering.stage='open';start(DATA.person.role)};
+$('fresh').onclick=function(){DATA.fresh=true;DATA.rooms=[];start('free')};
+$('none').onclick=function(){DATA.gathering.stage='closed';start(DATA.person.role)};
+$('pfail').onclick=function(){DATA.payFails=true;this.textContent='next payment fails ✓'};
+$('ntt').onclick=function(){start('free');DATA.entry={state:'not_this_time'};OCPeople.render(view())};$('day').onclick=function(){jump('day')};$('here').onclick=function(){jump('here')};$('close').onclick=function(){jump('close')};$('after').onclick=function(){jump('after')};
+
+/* ---------- the card's three sizes + the nudge + the gathering's "there's more" (5 dec, Raghu; sample for his yes) ----------
+   rest: nothing to do -> the card sinks to a slim bar with only home · rooms · you, and the page gets the room back.
+   ready: there is an action -> the full card. if the card opens (your pass, a note, the list) it shows the grip and lifts
+   a few px once on arrival and once more after 6 s untouched, then stays still. ?card=old shows today's card and timing. */
+var OLD=/card=old/.test(location.search),nudgeT=[],moreT=[];
+if(OLD)QUICK=1;
+function cardState(v){autoT.forEach(clearTimeout);autoT=[];var A=v.action,form=!!(ui.asking||(v.input&&!v.pageAsk)||v.ask),k=A&&A.kind,M=$('meta');
+  var opens=k=='pass'||k=='sheet',acts=k=='slide'||k=='tap',lk=k=='link';
+  /* two states (5 dec, Raghu): closed = the slim card; open = swiped up. words and info live on the page, every action lives
+     in the card. closed, the card shows only a hint of what's inside ("i'm coming ↑") and the three places. a plain link
+     is not an action: it sits on the hint line and works with one tap. a form keeps the card open while you fill it. */
+  var info=M.innerHTML;$('mi').innerHTML=!OLD&&info&&!form&&(acts||lk||opens||!A)?info:'';
+  drawer.on=!OLD&&acts&&!form;drawer.open=false;drawer.meta=v.metaTap?'':info;   // info that does something stays on the page only
+  if(lk&&!form){var L=$('ln');if(L.textContent.replace(/\s*[→↓]\s*/g,'').trim()!=A.label.replace(/\s*[→↓]\s*/g,'').trim()){   // a link is not an action: it goes onto the page, never in the card
+      L.innerHTML=(L.innerHTML?L.innerHTML+' · ':'')+'<a href="#" class="go pl"><span>'+A.label+'</span></a>';L.querySelector('.pl').onclick=function(e){e.preventDefault();e.stopPropagation();$('lnk').click()}}
+    A=null;lk=false;k=null}
+  var closed=!OLD&&!form&&!!A,rest=!OLD&&!A;
+  $('card').classList.toggle('at-rest',rest);$('ph').classList.toggle('at-rest',rest);
+  $('card').classList.toggle('at-link',closed);$('ph').classList.toggle('at-link',closed);
+  $('card').classList.toggle('opens',OLD||opens||drawer.on);
+  if(closed){M.innerHTML='<a href="#" class="ml">'+A.label.replace(/ ↑$/,'')+(lk?'':' ↑')+'</a>';
+    M.querySelector('.ml').onclick=function(e){e.preventDefault();e.stopPropagation();if(lk)$('lnk').click();else if(opens)sheetGo(OPEN);else drawerGo(true)}}
+  LY.base0=rest?116:closed?64:0;LY.folded=false;$('mi').style.display='';solve(v,LY.base0);setBase(LY.base0+LY.kbShift);$('cue').style.top=($('words').offsetTop+$('words').offsetHeight+16)+'px';   // LAYOUT v2: the solver places the picture and the words
+  nudgeT.forEach(clearTimeout);nudgeT=[];
+  if(!OLD&&(opens||drawer.on)&&!v.autoOpen){nudgeT.push(setTimeout(nudgeAny,700));nudgeT.push(setTimeout(nudgeAny,6700))}
+  /* opens by itself only where acting is the point, once: the first invite on home, your pass on the day. never again
+     on a screen once you've closed it there. (the end of the gathering page opens it too: see the scroll listener) */
+  document.querySelectorAll('#pass .row[data-go]').forEach(function(a){a.onclick=function(e){e.preventDefault();e.stopPropagation();var to=a.dataset.go;setPass(false);go(to)}});
+  document.querySelectorAll('#pass .row[data-out]').forEach(function(a){a.onclick=function(e){e.preventDefault();e.stopPropagation()}});   // sample: their real links open outside
+  $('you-top').classList.toggle('on',!!v.you&&!OLD);
+  $('edit-ic').onclick=function(e){e.preventDefault();go('yedit')};$('share-ic').onclick=function(e){e.preventDefault();go('share')};
+  if($('share-pill'))$('share-pill').onclick=function(e){e.preventDefault();go('share')};
+  document.querySelectorAll('.j-door').forEach(function(a){a.onclick=function(e){e.preventDefault();ui.jstep='door';ui.jq=0;ui.janswers=[];go('join')}});
+  document.querySelectorAll('.j-demo').forEach(function(a){a.onclick=function(e){e.preventDefault();ui.jstep='yes';swap()}});
+  document.querySelectorAll('.j-mark').forEach(function(a){a.onclick=function(e){e.preventDefault();ui.jstep='mark';morphTo('you');cur='join';swap()}});
+  document.querySelectorAll('.j-home').forEach(function(a){a.onclick=function(e){e.preventDefault();ui.jstep=null;go('home')}});
+  if(v.route=='join'&&$('jq'))$('jq').oninput=function(){ui.janswers[ui.jq||0]=this.value};
+  if(v.route=='join'&&A&&A.jnext&&$('lnk'))$('lnk').onclick=function(e){e.preventDefault();ui.janswers[ui.jq||0]=$('jq').value;ui.jq=(ui.jq||0)+1;swap()};
+  if(v.pageAsk){$('pq').onkeydown=function(e){if(e.key=='Enter'){e.preventDefault();ui.query=this.value;askNow()}};document.querySelectorAll('.ask-go').forEach(function(a){a.onclick=function(e){e.preventDefault();e.stopPropagation();ui.query=$('pq').value;askNow()}})}
+  if(A&&A.secs){ui.ysec=ui.ysecNext||null;ui.ysecNext=null;$('pass').innerHTML=secSheet(A.secs,ui.ysec);youWire();sheetWire(v)}
+  /* info that does something (copy my link, save image) sits on the page and still works */
+  if(v.metaTap&&$('mi').innerHTML){$('mi').classList.add('tapm');$('mi').onclick=M.onclick?function(e){M.onclick(e);$('mi').innerHTML=M.innerHTML}:null}else{$('mi').classList.remove('tapm');$('mi').onclick=null}
+  /* screens whose whole point is the action open by themselves, once */
+  var ak=v.route+'|'+(A?A.label:'')+(v.route=='pulse'?'|'+ui.query:''),auto=!OLD&&!form&&A&&((v.route=='join'&&ui.jstep=='yes')||(k=='sheet'&&A.label=='who pulse found ↑')||(acts&&(v.route=='share'||v.route=='there'))||(k=='sheet'&&/^(answer|how was it)/.test(A.label)));
+  if(auto&&!SEEN['a'+ak]){autoT.push(setTimeout(function(){if(busy||SEEN.shut[route]||SEEN['a'+ak])return;SEEN['a'+ak]=1;if(drawer.on)drawerGo(true);else{if(A.secs&&A.secs.length>1){ui.ysec=A.secs[0].k;$('pass').innerHTML=secSheet(A.secs,ui.ysec);youWire();sheetWire({})}sheetGo(OPEN)}},1400))}
+  if(v.qr){morphTo('door');$('story').classList.add('big')}   // the night: the pass sits on home, drawn like the door
+  if(!OLD&&!form&&v.route=='home'&&acts&&!SEEN.invite){SEEN.invite=1;autoT.push(setTimeout(function(){if(route=='home'&&!busy&&!SEEN.shut.home)drawerGo(true)},1400))}
+  if(!OLD&&v.route=='home'&&k=='pass'&&DATA.today=='day'&&!SEEN.day){SEEN.day=1;autoT.push(setTimeout(function(){if(route=='home'&&!busy&&!SEEN.shut.home)sheetGo(OPEN)},1400))}
+  moreT.forEach(clearTimeout);moreT=[];
+  if(!OLD&&v.route=='gathering'&&!ui.asking&&v.rest&&!RM)moreT.push(setTimeout(moreHint,2600))}
+/* the action drawer: the closed card follows the finger up and opens to the full card (slide or button inside); down closes */
+var SEEN={shut:{}},autoT=[];
+var drawer={on:false,open:false,meta:'',drag:false,y0:0,b0:0,moved:0,hist:[]};
+function drawerGo(open,auto){if(!drawer.on)return;if(!open&&drawer.open)SEEN.shut[route]=1;drawer.open=open;var C=$('card'),M=$('meta');
+  C.classList.toggle('at-link',!open);$('ph').classList.toggle('at-link',!open);$('dim').classList.toggle('soft',open);
+  if(open)M.innerHTML=drawer.meta;else{var A=view().action;M.innerHTML='<a href="#" class="ml">'+A.label+' ↑</a>';M.querySelector('.ml').onclick=function(e){e.preventDefault();e.stopPropagation();drawerGo(true)}}
+  LY.base0=open?0:64;LY.folded=false;$('mi').style.display='';solve(view(),LY.base0);setBase(LY.base0+LY.kbShift)}   // the card opening re-solves the page (LAYOUT 7)
+function nudgeAny(){if(drawer.on){if(drawer.open||drawer.drag||busy||RM)return;var b=cardBase;setBase.d=520;setBase(b-9);setTimeout(function(){if(!drawer.open&&!drawer.drag)setBase(64)},540);return}nudge()}
+(function(){var C=$('card');
+  C.addEventListener('pointerdown',function(e){if(!drawer.on||busy||e.target.closest('a,button,.thumb,input'))return;drawer.drag=true;drawer.moved=0;
+    var sc=1;drawer.y0=e.clientY*sc;drawer.b0=cardBase;drawer.hist=[[performance.now(),cardBase]];C.setPointerCapture(e.pointerId)});
+  C.addEventListener('pointermove',function(e){if(!drawer.drag)return;var sc=1,d=e.clientY*sc-drawer.y0,b=drawer.b0+d;
+    drawer.moved=Math.max(drawer.moved,Math.abs(d));if(b<0)b=-Math.min(30,Math.abs(b)*.35);if(b>64)b=64+Math.min(24,(b-64)*.35);
+    if(setBase.r)cancelAnimationFrame(setBase.r);cardBase=b;sheetDraw();drawer.hist.push([performance.now(),b]);if(drawer.hist.length>6)drawer.hist.shift()});
+  function end(){if(!drawer.drag)return;drawer.drag=false;if(drawer.moved<6){drawerGo(!drawer.open);return}
+    var a=drawer.hist[0],b=drawer.hist[drawer.hist.length-1],vy=(b[0]-a[0])>0?(b[1]-a[1])/((b[0]-a[0])/1000):0;
+    drawerGo(vy<-200?true:vy>200?false:cardBase<32)}
+  C.addEventListener('pointerup',end);C.addEventListener('pointercancel',end);
+  SC.addEventListener('pointerdown',function(){if(drawer.open&&!busy)drawerGo(false)});
+  SC.addEventListener('scroll',function(){if(OLD||route!='gathering'||ui.asking||!drawer.on||drawer.open||busy||SEEN.shut.gathering)return;
+    if(SC.scrollTop>200&&SC.scrollTop+SC.clientHeight>=SC.scrollHeight-60)drawerGo(true)},{passive:true})})();   // read to the end: the card rises with "ask for a seat"
+var start1=start;start=function(r){SEEN={shut:{}};start1(r)};
+/* there's more below: the page breathes up 36 px (1.6 s), rests a moment, and settles back (1.8 s). a touch stops it at once */
+function moreHint(){if(SC.scrollTop>2||busy||route!='gathering'||ui.asking)return;var t0=performance.now(),stop=false,sm=function(q){return q<.5?2*q*q:1-Math.pow(-2*q+2,2)/2};
+  var halt=function(){stop=true};SC.addEventListener('pointerdown',halt,{once:true});SC.addEventListener('wheel',halt,{once:true});
+  (function f(now){if(stop||route!='gathering'||ui.asking)return;var t=(now-t0)/1000,y=t<1.6?36*sm(t/1.6):t<2.2?36:t<4?36*(1-sm((t-2.2)/1.8)):0;
+    SC.scrollTop=y;if(t<4)requestAnimationFrame(f)})(t0)}
+var render0=OCPeople.render;OCPeople.render=function(v){render0(v);cardState(v)};
+$('states').insertAdjacentHTML('beforeend','<button type="button" id="cmp" aria-pressed="'+OLD+'">'+(OLD?'see the new card':'see today\'s card')+'</button>');
+$('cmp').onclick=function(){if(busy)return;OLD=!OLD;QUICK=OLD?1:.5;this.textContent=OLD?'see the new card':'see today\'s card';this.setAttribute('aria-pressed',OLD);OCPeople.render(view())};   // compare in place (the viewer passes no query string)
+/* ---------- LAYOUT v2 (6 dec, claude/design/home-rules/LAYOUT.md): one solver places every screen on every phone ----------
+   a screen is one stack: top bar (44 under the safe area) · gap 1 · picture · gap 2 · words · gap 3 · card.
+   the picture and the words never change size. the gaps share what's left 5 : 2 : 3 over their minimums 16 / 32 / 56.
+   if the minimums don't fit: 1. the info line moves into the card's hint  2. compact gaps 12 / 24 / 40  3. the page lifts
+   (the picture slides under the top line and fades). keyboard up: the picture steps aside, the words sit 16 under the top
+   bar, the card rides up so its action sits just above the keyboard. ?st= ?sb= stand in for safe areas, ?kb= for a keyboard. */
+var QP=new URLSearchParams(location.search),LY={st:0,sb:0,base0:0,kbShift:0,kb:false,lift:0,folded:false,g:[0,0,0],H:0};
+/* each shape's picture in its own design coordinates: [centre y, height]. drawn at this size on every phone */
+var PIC={home:[300,230],you:[300,250],gathering:[245,262],person:[296,150],rooms:[250,260],room:[260,220],pulse:[250,200],
+  share:[249,330],there:[249,330],door:[249,330],pass:[249,330],notes:[0,0],note:[0,0],yedit:[0,0]};
+function safeAreas(){var p=document.createElement('div');p.style.cssText='position:fixed;left:0;top:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);visibility:hidden';
+  document.body.appendChild(p);var c=getComputedStyle(p),t=parseFloat(c.paddingTop)||0,b=parseFloat(c.paddingBottom)||0;p.remove();
+  return [Math.max(t,+(QP.get('st')||0)),Math.max(b,+(QP.get('sb')||0))]}
+function picOf(v){if(v.qr||v.story)return PIC.share;if(v.route=='join')return ui.jstep=='mark'||ui.jstep=='kept'?PIC.you:PIC.home;return PIC[v.route]||PIC.home}
+function focusedIn(sel){var a=document.activeElement;return a&&(a.tagName=='INPUT'||a.tagName=='TEXTAREA')&&a.closest(sel)}
+function visibleH(){var full=innerHeight;if(QP.get('kb')&&(focusedIn('#words')||focusedIn('#pass')))return full-(+QP.get('kb'));return window.visualViewport?Math.min(full,visualViewport.height):full}
+function solve(v,base){var W=innerWidth,Hf=innerHeight,H=visibleH(),R=document.documentElement.style,sa=safeAreas(),st=sa[0],sb=sa[1];
+  LY.st=st;LY.sb=sb;LY.H=H;LY.kb=Hf-H>80;
+  var cw=Math.min(W,416),cx=(W-cw)/2,ct=Math.round(Hf-190-Math.max(sb,16)),xo=(W-390)/2,top=st+44;
+  R.setProperty('--st',st+'px');R.setProperty('--sb',sb+'px');R.setProperty('--ct',ct+'px');R.setProperty('--cx',cx+'px');R.setProperty('--cw',cw+'px');
+  if(VW!=W||VH!=Hf)OCPeople.size(W,Hf);OCPeople.card(cx,ct-620,cw);
+  OPEN=-(ct-(st+91));                                                       // the open sheet stops 91 under the safe area, as on the 844 design
+  var Wd=$('words'),mi=$('mi'),M=$('meta'),pic=picOf(v),ph=pic[1],g=[16,32,56];
+  $('ph').classList.toggle('kbd',LY.kb);
+  var wh=function(){var K=[].filter.call(Wd.children,function(e){return e.offsetHeight&&getComputedStyle(e).display!='none'});   // the words' own height (not the padding, which may be mid-transition)
+    return K.length?K[K.length-1].offsetTop+K[K.length-1].offsetHeight-K[0].offsetTop:0};
+  /* undo an earlier fold before measuring */
+  if(LY.folded&&LY.foldHint!=null){var ml0=M.querySelector('.ml');if(ml0)ml0.innerHTML=LY.foldHint;mi.style.display=''}LY.folded=false;LY.foldHint=null;
+  var cardTopVis=ct+base,wordsTop,picTop,lift=0;
+  if(LY.kb){                                                                  // keyboard up (LAYOUT 8)
+    picTop=top-ph-40;wordsTop=top+16;
+    var formInCard=focusedIn('#pass');
+    LY.kbShift=formInCard?0:Math.min(0,(H-130)-ct-base);                      // the card's action sits just above the keyboard
+    if(formInCard){var r=document.activeElement.getBoundingClientRect();if(r.bottom>H-16)LY.kbShift=Math.round(H-16-r.bottom)}
+  }else{
+    LY.kbShift=0;
+    var need=function(){return top+ph+wh()+g[0]+g[1]+g[2]-cardTopVis};
+    if(!ph){wordsTop=top+32;picTop=top}                                       // a reading page: words from the top, the rest scrolls
+    else{
+      if(need()>0&&mi.innerHTML&&mi.style.display!='none'){var ml=M.querySelector('.ml');   // 1. the info line moves into the hint
+        if(ml){LY.foldHint=ml.innerHTML;var info=mi.textContent.trim();if(info.length>26&&info.indexOf(' · ')>0)info=info.split(' · ').pop();
+          ml.innerHTML=ml.innerHTML.replace(/ ↑$/,'')+' <span style="color:var(--sec)">· '+info+'</span>'+(/↑$/.test(LY.foldHint)?' ↑':'');mi.style.display='none';LY.folded=true}}
+      if(need()>0)g=[12,24,40];                                                // 2. compact gaps
+      var free=-need();if(free<0){lift=-free;free=0}                           // 3. the page lifts by what's still missing
+      g=[g[0]+free*.5,g[1]+free*.2,g[2]+free*.3];
+      picTop=top+g[0]-lift;wordsTop=picTop+ph+g[1]}}
+  LY.g=g.map(Math.round);LY.lift=Math.round(lift);
+  Wd.style.paddingTop=Math.round(wordsTop)+'px';
+  var oy=Math.round(picTop+ph/2-(pic[0]||picTop));var o2=[xo,ph?oy:top-58];OFF[v.route]=OFF[cur]=OFF._=o2;if(v.qr)OFF.door=o2;
+  R.setProperty('--oy',oy+'px');R.setProperty('--pt',Math.round(picTop)+'px');
+  cv.style.opacity=LY.kb?'':lift?Math.max(.15,1-lift/140).toFixed(2):'';
+  window.SOLVED={route:v.route,w:W,h:Hf,visible:H,st:st,sb:sb,kb:LY.kb,gaps:LY.g,lift:LY.lift,folded:LY.folded,picTop:Math.round(picTop),picH:ph,
+    wordsTop:Math.round(wordsTop),wordsBottom:Math.round(wordsTop+wh()),cardTop:Math.round(ct+base+LY.kbShift)}}
+function resolve(){if(busy)return;var v=view();solve(v,LY.base0);setBase(LY.base0+LY.kbShift)}
+addEventListener('resize',resolve);if(window.visualViewport)visualViewport.addEventListener('resize',resolve);
+document.addEventListener('focusin',function(){setTimeout(resolve,QP.get('kb')?0:120)});document.addEventListener('focusout',function(){setTimeout(resolve,60)});
+if(QP.has('tools')||innerWidth>=700)document.documentElement.classList.add('tools');
+
+var qs=location.search;start('member');k=1;
+if(/go=gathering/.test(qs)){route='gathering';morphTo('gathering');k=1;OCPeople.render(view())}
+
+/* ---------- kept between visits (6 dec): what you do stays. on the server under your account; opened as a file, on this
+   phone (localStorage). every other person, room and note is sample. ---------- */
+var KEEP='oc-people-app-v2',SERVER=false,ME=null,pushT=0;
+function snap(){return {role:DATA.person.role,entry:DATA.entry,today:DATA.today,connections:DATA.connections,
+  pulse:{ready:DATA.pulse.ready,remembers:DATA.pulse.remembers},notes:DATA.notes,route:route,roomOpen:ui.roomOpen,person:ui.person}}
+function keep(){if(SERVER){if(ME&&route!='in'){clearTimeout(pushT);pushT=setTimeout(pushNow,800)}return}
+  try{localStorage.setItem(KEEP,JSON.stringify(snap()))}catch(e){}}
+function markRole(){document.querySelectorAll('#states button[data-r]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.r==DATA.person.role)})}
+function applyState(s){if(!s)return;
+  DATA.person.role=s.role||'free';DATA.entry=s.entry||null;DATA.today=s.today||'before';DATA.connections=s.connections||[];
+  if(s.pulse){DATA.pulse.ready=!!s.pulse.ready;if(s.pulse.remembers)DATA.pulse.remembers=s.pulse.remembers}if(s.notes)DATA.notes=s.notes;
+  if(s.roomOpen!=null&&roomsList(DATA)[s.roomOpen])ui.roomOpen=s.roomOpen;if(s.person)ui.person=s.person;markRole();
+  route=['home','you','rooms','room','gathering','person','pulse'].indexOf(s.route)>=0?s.route:'home'}   /* a finished moment reopens on a calm screen */
+var render1=OCPeople.render;OCPeople.render=function(v){render1(v);keep();
+  /* signing in: after the first question the next field takes the focus, so the keyboard doesn't drop between steps */
+  if(v.route=='in'&&ui.sign&&ui.sign.step!='email'&&ui.sign.step!='wait'){var f=$('sc')||$('sn')||$('sk')||$('sy');if(f)setTimeout(function(){try{f.focus({preventScroll:true})}catch(e){}},60)}};
+addEventListener('pagehide',function(){if(SERVER)pushNow(true);else keep()});document.addEventListener('visibilitychange',function(){if(document.hidden){if(SERVER)pushNow(true);else keep()}});
+var start2=start;start=function(r){try{localStorage.removeItem(KEEP)}catch(e){}start2(r)};
+function api(m,u,b,ka){return fetch(u,{method:m,headers:b?{'content-type':'application/json'}:{},body:b?JSON.stringify(b):undefined,credentials:'same-origin',keepalive:!!ka})
+  .then(function(r){return r.json().catch(function(){return {}}).then(function(j){j.status=r.status;return j})})}
+function pushNow(ka){clearTimeout(pushT);if(SERVER&&ME&&route!='in')api('PUT','api/me',{state:snap()},ka).catch(function(){})}
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function needs(){return !ME?'email':!ME.first?'name':!ME.craft?'craft':!ME.city?'city':null}
+
+/* signing in: one question at a time, the home ring above, the field in the card's place */
+function signView(){var s=ui.sign||(ui.sign={step:'wait'}),v={route:'in',mark:'orange chowk',h:'',p:'',ln:'',meta:s.msg||'',action:null,tab:null,rest:'',nonav:true};
+  if(s.step=='email'){v.h='welcome <b>home.</b>';v.p='your email, and we’ll send you a code.';v.input={id:'se',hint:'your email',val:s.email||'',type:'email'};v.meta=s.msg||'no password, ever';
+    v.action={kind:'link',label:'send my code →',fn:sendCode}}
+  else if(s.step=='code'){v.h='check your <b>mail.</b>';v.p=s.test?'no mail goes out yet, so<br>use the test code for now.':'six digits, sent to '+esc(s.email)+'.';v.input={id:'sc',type:'code',done:checkCode};
+    v.ln=codeLn();v.meta=s.msg||resendLeft();v.action={kind:'link',label:'come in →',fn:checkCode}}
+  else if(s.step=='name'){v.h='what should we <b>call you?</b>';v.input={id:'sn',hint:'your name',val:''};v.meta=s.msg||'first and last name';v.action={kind:'link',label:'next →',fn:function(){saveMe('name','sn')}}}
+  else if(s.step=='craft'){v.h='and your <b>craft?</b>';v.p='in a word or two.';v.input={id:'sk',hint:'furniture, film, writing…',val:''};v.meta=s.msg||'';v.action={kind:'link',label:'next →',fn:function(){saveMe('craft','sk')}}}
+  else if(s.step=='city'){v.h='which <b>city?</b>';v.input={id:'sy',hint:'where you make it',val:''};v.meta=s.msg||'';v.action={kind:'link',label:'come in →',fn:function(){saveMe('city','sy')}}}
+  return v}
+SH['in']=SH.home;PIC['in']=PIC.home;
+var youAt2=youAt;youAt=function(k,st){return k=='in'?youAt2('home',st):youAt2(k,st)};
+
+/* settings, in the you card (6 dec, Ayush): membership free / member (a switch for trying both sides; the real way in is
+   the membership ritual), the look dark / light (kept on this phone), and on the server sign out · start over */
+var THEME='oc-theme';
+function setSecHTML(){var m=DATA.person.role!='free',lt=document.documentElement.getAttribute('data-theme')=='light';
+  return '<a href="#" class="row sx" data-x="role"><span>membership<i>a switch, to try both sides</i></span><em>'+(m?'member':'free account')+'</em></a>'+
+    '<a href="#" class="row sx" data-x="theme"><span>look<i>kept on this phone</i></span><em>'+(lt?'light':'dark')+'</em></a>'+
+    (SERVER&&ME?'<a href="#" class="row sx" data-x="out"><span>sign out<i>'+esc(ME.email||'')+'</i></span><em>→</em></a>'+
+      '<a href="#" class="row sx" data-x="reset" id="reset"><span>'+(ui.resetArm?'tap again: everything goes':'start over')+'<i>your answers and what you did, gone</i></span><em>→</em></a>':'')}
+var view2=view;view=function(){if(SERVER&&(route=='in'||needs()))return signView();var v=view2();
+  if(v.route=='you'&&v.action&&v.action.secs){v.action.secs=v.action.secs.concat([{k:'set',t:'settings',html:setSecHTML()}]);v.action.label=v.action.label.replace(/ ↑$/,' · settings ↑')}
+  return v};
+function setRefresh(){var P=$('pass');if(P&&ui.ysec=='set'){P.innerHTML=secSheet(view().action.secs,'set');youWire();sheetWire({})}}
+function setRole(r){var P=DATA.person;P.role=r;if(r!='free'&&!P.member_since)P.member_since=P.since||'dec 2026';markRole();keep();pushNow();
+  var v=view();$('p1').innerHTML=v.p;$('nav').innerHTML=nav(v.tab,r);
+  document.querySelectorAll('.j-door').forEach(function(a){a.onclick=function(e){e.preventDefault();ui.jstep='door';ui.jq=0;ui.janswers=[];go('join')}});setRefresh()}
+function setTheme(m){theme(m);try{localStorage.setItem(THEME,m)}catch(e){}setRefresh()}
+try{var th0=localStorage.getItem(THEME);if(th0&&!/theme=/.test(qs))theme(th0)}catch(e){}
+document.querySelectorAll('#states button[data-th]').forEach(function(b){b.onclick=function(){setTheme(b.dataset.th)}});
+
+function say(t){if(ui.sign)ui.sign.msg=t;$('meta').textContent=t}
+/* the code step (8 dec): "send again in 0:30" counts down, then "send a new code" appears beside "not you? change it" */
+var WAIT=30;
+function resendLeft(){var s=ui.sign||{},n=Math.ceil(WAIT-(Date.now()-(s.sentAt||0))/1000);return n>0?'send again in 0:'+(n<10?'0':'')+n:''}
+function codeLn(){return (resendLeft()?'':'<a href="#" class="sx go" data-x="again"><span>send a new code</span></a> · ')+'<a href="#" class="sx go" data-x="other"><span>not you? change it</span></a>'}
+setInterval(function(){var s=ui.sign;if(route!='in'||!s||s.step!='code'||s.msg)return;var t=resendLeft();if($('meta').textContent!=t){$('meta').textContent=t;if(!t)$('ln').innerHTML=codeLn()}},500);
+function sendCode(){var e=(($('se')||{}).value||ui.sign.email||'').trim();ui.sign.email=e;say('sending…');
+  api('POST','api/code',{email:e}).then(function(j){if(j.ok){ui.sign.step='code';ui.sign.sentAt=Date.now();ui.sign.test=!!j.test;ui.sign.msg=j.dev_code?'local test · the code is '+j.dev_code:''}else ui.sign.msg=j.why||'that didn’t work. try again.';swap()})
+    .catch(function(){say('no connection. try again.')})}
+function checkCode(){var O=$('sc'),c=((O||{}).value||'').replace(/\D/g,'');if(c.length<6){say('six digits, please.');return}if(ui.sign.busy)return;ui.sign.busy=1;say('checking…');
+  api('POST','api/verify',{email:ui.sign.email,code:c}).then(function(j){ui.sign.busy=0;if(j.ok){ME=j.me;arrive()}else{say(j.why||'that one didn’t match. try again, or send a new one.');if(O){O.value='';O.oninput();O.focus()}}})
+    .catch(function(){ui.sign.busy=0;say('no connection. try again.')})}
+function saveMe(kind,id){var t=(($(id)||{}).value||'').replace(/\s+/g,' ').trim(),b={};if(!t){say(kind=='name'?'your name, please.':'a word or two, please.');return}
+  if(kind=='name'){var w=t.split(' ');b.first=w[0];b.last=w.slice(1).join(' ')}else b[kind]=t.toLowerCase();say('');
+  api('PUT','api/me',b).then(function(j){if(j.ok){ME=j.me;arrive()}else say(j.why||'that didn’t save. try again.')}).catch(function(){say('no connection. try again.')})}
+function applyMe(){var P=DATA.person;P.first=ME.first;P.last=ME.last||'';P.craft=ME.craft;P.city=ME.city;P.make=ME.craft+'.';P.email=ME.email;P.real=true;P.links=[];
+  if(ME.since){var d=new Date(ME.since*1000);P.since=P.member_since=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'][d.getMonth()]+' '+d.getFullYear()}}
+/* in: you are real from here; what you did comes back from the server; the ring morphs to home */
+function arrive(){var n=needs();if(n){ui.sign={step:n};route='in';swap();return}
+  ui.sign=null;applyMe();route='home';applyState(ME.state);
+  if(!ME.state||!ME.state.role)DATA.person.role=ME.role||'free';markRole();   /* the settings switch wins once used */
+  morphTo(route);k=1;OCPeople.render(view())}
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('.sx');if(!a)return;e.preventDefault();e.stopPropagation();var x=a.dataset.x;
+  if(x=='role'){setRole(DATA.person.role=='free'?'member':'free');return}
+  if(x=='theme'){setTheme(document.documentElement.getAttribute('data-theme')=='light'?'dark':'light');return}
+  if(x=='reset'){if(!ui.resetArm){ui.resetArm=1;setRefresh();setTimeout(function(){ui.resetArm=0;setRefresh()},4000);return}
+    clearTimeout(pushT);a.querySelector('span').firstChild.textContent='starting over…';api('POST','api/reset',{}).then(function(j){if(j.ok){ME=null;location.reload()}}).catch(function(){});return}
+  if(x=='again')sendCode();else if(x=='other'){ui.sign={step:'email'};swap()}
+  else if(x=='out'){pushNow();api('POST','api/out',{}).finally(function(){ME=null;if(typeof sheet!='undefined'&&sheet.target)sheetGo(0);ui.sign={step:'email'};route='in';morphTo('in');k=1;OCPeople.render(view())})}},true);
+if(SERVER){route='in';ui.sign={step:'wait'};morphTo('in');k=1;OCPeople.render(view());
+  api('GET','api/me').then(function(j){if(j.ok){ME=j.me;arrive()}else{ui.sign={step:'email'};swap()}}).catch(function(){ui.sign={step:'email',msg:'no connection. try again.'};swap()})}
+else (function(){var s;try{s=JSON.parse(localStorage.getItem(KEEP)||'null')}catch(e){}var want=(qs.match(/role=(\w+)/)||[])[1];
+  if(s&&!/go=/.test(qs)&&(!want||want==s.role)){applyState(s);morphTo(route);k=1;OCPeople.render(view())}})();
+/* the phone's back: each back walks one step inside the app (an open card closes first); from home it leaves */
+try{history.replaceState({oc:0},'');history.pushState({oc:1},'')}catch(e){}
+addEventListener('popstate',function(){var open=typeof sheet!='undefined'&&sheet.target;
+  if(!busy){if(open)sheetGo(0);else if($('back'))$('back').click();else if(route!='home'&&route!='in')go('home');else{history.back();return}}
+  try{history.pushState({oc:1},'')}catch(e){}});
+
+/* no scaling: the solver lays the app out on the phone itself (LAYOUT v2). no zoom either */
+function fit(){resolve()}
+document.addEventListener('gesturestart',function(e){e.preventDefault()});
+</script>
+<script>
+/* app-one: the opening and the approved pulse, ported onto the app's own engine, card and nav (one canvas, one card, one nav).
+   the opening = the card's first state (slim bar, hidden) -> hands off into the app's home. pulse = the approved sample's pictures
+   (dot below with a thread, 3 people at a time, search as light) as this app's pulse screen. */
+(function(){
+var TAU=6.2832,beatAt=0,swapAt=-99,hit=0,turn=0,CTx=640,OPENING=false,CT0=0,T_OPEN=1.6,HH=118,GG=24,Wv=390,lastKey='',tm=[];
+var FZ=parseFloat(new URLSearchParams(location.search).get('freeze'));
+function now(){return performance.now()/1000}
+function since(t){return RM?99:t-beatAt}
+function mix(a,b,q){return a+(b-a)*q}
+function r2(p){return p.r2===undefined?(p.r2=Math.random()):p.r2}
+function r3(p){return p.r3===undefined?(p.r3=Math.random()):p.r3}
+function rr(p,k){var key='q'+k;return p[key]===undefined?(p[key]=Math.random()):p[key]}
+function e1(a){a=Math.min(1,Math.max(0,a));return a*a*a*(a*(a*6-15)+10)}
+function pst(){return ui.pstep||(DATA.pulse.ready?'ask':'hi')}
+function stOf(m){if(m.st)return m.st;var t=(m.why||'').split(' · ').pop();return ST.indexOf(t)>=0?t:''}
+function esc(x){return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+var ST=['hiring','open to collaborating','open to being hired'];
+function pool(){var F=ui.found||[];return ui.only?F.filter(function(m){return stOf(m)==ui.only}):F}
+function shown(){return pool().slice(turn*3,turn*3+3)}
+/* ---- the approved pulse pictures (pulse.src.html) ---- */
+function ball(p,t,R,spin){var z=2*p.u-1,r=Math.sqrt(1-z*z),a=p.w*TAU+t*spin,d=Math.sin(a)*r,x=Math.cos(a)*r,rim=Math.pow(Math.min(1,x*x+z*z),3),rr_=R+p.g*2.4;
+  return [195+x*rr_,300+z*rr_*.96,.3+.55*(d+1)/2+.55*rim,false,0,0]}
+function crowd(p,t,spin){var B=ball(p,t,76,spin);B[1]-=30;return B}
+function thread(p,t,y0,y1,bead,lit){var a=r3(p);return [195+p.g*.7+Math.sin(a*3.14)*p.g2*.7,y0+(y1-y0)*a,.1+lit*Math.exp(-Math.pow(a-bead,2)/.012),false,0,0]}
+function seat(i,n){var gap=n>2?112:128,x=195+(i-(n-1)/2)*gap;return [x,n>2&&i==1?262:292]}
+function figure(p,x,y,s){if(r2(p)<.34){var b=p.w*TAU,r=Math.sqrt(r3(p))*10*s;return [x+Math.cos(b)*r,y-42*s+Math.sin(b)*r]}
+  var f=Math.sqrt(r3(p)),b2=Math.PI+p.w*Math.PI;return [x+Math.cos(b2)*21*s*f,y+Math.sin(b2)*29*s*f]}
+SH.pu_everyone=function(p,t){if(r2(p)<.07){var hi=pst()=='hi';return thread(p,t,hi?346:380,hi?380:346,(t*.4)%1,hi?.8:.35+Math.min(.65,(ui.query||'').length/16))}return crowd(p,t,.12)};
+SH.pu_looking=function(p,t){var T=since(t);if(r2(p)<.07)return thread(p,t,380,346,T<.8?T/.8:(t*.9)%1,.9);
+  var B=crowd(p,t,.35),front=352-Math.max(0,T-.6)*105,br=B[2]*.28+1.1*Math.exp(-Math.pow(B[1]-front,2)/160);
+  if(hit&&r3(p)<.42){var S=seat(Math.floor(p.w*997)%hit,hit),q=ease((T-1.9)/1.1);return [mix(B[0],S[0]+p.g*5,q),mix(B[1],S[1]-14+p.g2*5,q),mix(br,.95,q),false,0,0]}
+  return [B[0],B[1],br*(1-.6*ease((T-2.1)/.9)),false,0,0]};
+SH.pu_found=function(p,t){var q=ease((t-swapAt)/1.1),B=ball(p,t,92,.2),n=shown().length||1,i=Math.floor(p.w*997)%n,S=seat(i,n),X,Y,br;
+  if(p.u<.62){var F=figure(p,S[0],S[1],1.05);X=F[0];Y=F[1];br=.95}
+  else if(p.u<.8){var a=r3(p),mx=(195+S[0])/2,my=S[1]+34;X=(1-a)*(1-a)*S[0]+2*a*(1-a)*mx+a*a*195;Y=(1-a)*(1-a)*(S[1]+6)+2*a*(1-a)*my+a*a*368;X+=p.g*.7;Y+=p.g2*.7;br=.2+.8*Math.exp(-Math.pow(a-((t*.35+i*.3)%1),2)/.006)}
+  else if(pool().length>3&&p.u>.9){var j=Math.floor(p.w*991)%4,G=figure(p,[122,164,228,270][j],[214,196,196,214][j],.36);X=G[0];Y=G[1];br=.28}
+  else{X=195+(B[0]-195)*1.55;Y=300+(B[1]-300)*1.2;br=.07}
+  return [mix(B[0],X,q),mix(B[1],Y,q),mix(B[2],br,q),false,0,0]};
+SH.pu_one=function(p,t){if(p.u<.74){var F=figure(p,195,318,2.5);return [F[0],F[1],.95-Math.max(0,F[1]-270)/150,false,0,0]}
+  var a=r3(p);return [195+p.g*.8+Math.sin(a*3.14)*p.g2,330+a*46,.2+.8*Math.exp(-Math.pow(a-((t*.35)%1),2)/.008),false,0,0]};
+SH.pu_none=function(p,t){var B=crowd(p,t,.05),q=ease(since(t)/2);return [195+(B[0]-195)*(1+q*.5*r3(p)),270+(B[1]-270)*(1+q*.35*r2(p)),B[2]*(1-.7*q),false,0,0]};
+SH.pu_making=function(p,t){var m=(ui.making||'').length,q=Math.min(1,m/36),B=ball(p,t,92-46*q,.12+.3*q);B[2]*=1+.35*q;return B};
+SH.pu_mine=function(p,t){if(r2(p)<.07)return thread(p,t,380,340,(t*.4)%1,.8);var q=ease((since(t)-.1)/1.8),B=ball(p,t,60,.2),F=figure(p,195,334,1.9);return [mix(B[0],F[0],q),mix(B[1],F[1],q),mix(B[2],.85-Math.max(0,F[1]-290)/160,q),false,0,0]};
+function pname(){var s=pst();return s=='hi'||s=='ask'?'pu_everyone':s=='making'?'pu_making':s=='page'?'pu_mine':s=='looking'?'pu_looking':s=='one'?'pu_one':s=='found'?(pool().length?'pu_found':'pu_none'):'pu_everyone'}
+/* ---- the opening: the courtyard (splash.src.html), on this engine ---- */
+function ct(t){return !isNaN(FZ)?FZ:RM?99:t-CT0}
+function csetup(p){if(p.cl!==undefined)return;var u=p.u;p.sx=rr(p,2);p.sy=rr(p,3);p.d1=rr(p,4);p.d2=rr(p,5);
+  if(u<.36){p.cl=0;var rg=p.w<.5?0:p.w<.8?1:2,h=HH-rg*9,s=p.d1*4,sd=Math.floor(s),f=s-sd,sp=h-GG,t=f<.5?-h+sp*(f*2):GG+sp*((f-.5)*2);
+    var q=[[t,-h],[h,t],[t,h],[-h,t]][sd];p.tx=195+q[0];p.ty=300+q[1];p.tb=rg==0?1:rg==1?.65:.42;p.dl=.45+p.d2*.35}
+  else if(u<.66){p.cl=1;var R=HH-26;p.tx=195+(p.d1*2-1)*R;p.ty=300+(p.d2*2-1)*R;p.dist=Math.max(Math.abs(p.tx-195),Math.abs(p.ty-300))/R;p.dl=p.dist*.6}
+  else if(u<.80){p.cl=2;p.gate=Math.floor(p.d1*4);p.lat=Math.max(-1,Math.min(1,p.g*.5));p.dl=.3+p.d2*.35}
+  else{p.cl=3;p.dl=p.d2*.3}}
+SH.court=function(p,t){csetup(p);var T=ct(t),H=innerHeight,Dx=p.sx*Wv-OC[0]+Math.sin(t*.25+p.w*9)*6,Dy=p.sy*H-OC[1]+Math.cos(t*.21+p.u*40)*6,
+  qs=e1((T-.2-Math.sqrt((Dx-195)*(Dx-195)+(Dy-300)*(Dy-300))/560)/.7),
+  px=mix(Dx,195+p.g*2,qs),py=mix(Dy,300+p.g2*2,qs),
+  br=(.5*(1-.88*qs))*e1(T/.4)+.3*qs*(1-e1((T-.9)/.7)),hot=false,qo=e1((T-T_OPEN-p.dl)/1.05);
+  if(qo>0){var tx,ty,tb;
+    if(p.cl==2){var f=(t*.07+p.w)%1,r=mix(HH+90,HH*.45,f),l=p.lat*GG*.5;tx=195+[l,r,l,-r][p.gate];ty=300+[-r,l,r,l][p.gate];tb=.85*Math.sin(f*3.1416)}
+    else if(p.cl==3){tx=Dx;ty=Dy;tb=.4}
+    else{tx=p.tx;ty=p.ty;tb=p.cl==0?p.tb:.12+.7*(1-p.dist*.8)}
+    var arc=Math.sin(qo*3.1416)*10;px=mix(px,tx,qo)+arc*p.g;py=mix(py,ty,qo)+arc*p.g2;br=mix(br,tb,qo);
+    if(p.cl==1){hot=false;br*=1.25*(.88+.12*Math.sin(t*.8+p.u*30))}
+    var front=(T-T_OPEN-.4)*190;
+    if(p.cl<2&&qo>=1&&front>0&&front<190){var ds=Math.max(Math.abs(px-195),Math.abs(py-300))-front;br+=(p.cl==1?.9:.5)*Math.exp(-ds*ds/520)}}
+  var sy=py+OC[1];br*=Math.max(0,Math.min(1,(CTx-40-sy)/50));            // nothing drifts over the card
+  return [px,py,br,hot,0,0]};
+var YM={court:[195,300],pu_everyone:[195,382],pu_making:[195,300],pu_mine:[195,382],pu_looking:[195,382],pu_found:[195,376],pu_none:[195,382],pu_one:[195,376],home:[195,300]};
+var ya0=youAt;youAt=function(k,st){return YM[k]||ya0(k,st)};
+PIC.pulse=[300,190];PIC.open=[300,290];PIC.home=[300,284];
+var mt0=morphTo;morphTo=function(n){return mt0(n=='pulse'?pname():n=='home'?'court':n)};   // home keeps the courtyard of the opening: one picture, no seam
+var sv0=solve;solve=function(v,b){var r=sv0(v,b),c=parseFloat(document.documentElement.style.getPropertyValue('--ct'));if(c)CTx=c;return r};
+function openView(){return {route:'open',mark:'',top:452,h:'',p:'',ln:'',meta:'',action:null,tab:'home',rest:''}}
+var vw0=view;view=function(){return route=='open'?openView():vw0()};
+var rn0=OCPeople.render;OCPeople.render=function(v){
+  if(v.route=='pulse'){var s=pst(),key=s+(s=='found'||s=='one'?pool().length+':'+turn+':'+(ui.only||'')+':'+(ui.who?ui.who.id:''):'');if(key!=lastKey){lastKey=key;beatAt=now();if(s=='found')swapAt=now()}morphTo('pulse')}
+  rn0(v)};
+/* pulse: the asking takes as long as the light needs; the found list shows three at a time */
+askNow=function(){var q=(ui.query||'').trim();if(!q||busy)return;ui.asks=ui.asks.filter(function(x){return x!=q});ui.asks.unshift(q);ui.asks=ui.asks.slice(0,8);
+  setPass(false);hit=Math.min(3,search(q).length);turn=0;ui.pstep='looking';swap();
+  setTimeout(function(){ui.found=search(q).map(function(m){return m});ui.pstep='found';swap()},RM?0:3300)};
+var pv0=pulseView;pulseView=function(d,u){var s=pst();
+  if(s=='found'&&(ui.found||[]).length){var F=ui.found,many=F.length>3,v={route:'pulse',mark:'← ask again',back:'pulse',top:440,h:many?'a few <b>to start.</b>':'a few <b>people.</b>',p:many?'':esc(ui.query||''),ln:'',meta:'',action:null,tab:'pulse',rest:'',listing:true};
+    if(many)v.ln=[['hiring','hiring'],['open to collaborating','collaborating'],['open to being hired','for hire']].map(function(o){return '<a href="#" class="pick'+(ui.only==o[0]?' on':'')+'" data-o="'+o[0]+'">'+o[1]+'</a>'}).join('');
+    return v}
+  if(s=='one'&&ui.who){var m=ui.who;return {route:'pulse',mark:'← who pulse found',back:'pulse',top:452,h:'<b>'+m.first+'</b> '+m.last,
+    p:m.craft+', '+m.city+'<br>'+m.why+'<br><a href="#" class="go ig"><span>instagram →</span></a>',ln:'',meta:'',action:null,tab:'pulse',rest:''}}
+  return pv0(d,u)};
+/* what pulse found is a listing in the card (the approved one): up to three names, "others →", and the filters under the headline */
+function rowsHTML(){var R=shown().map(function(m,i){return '<a href="#" data-i="'+i+'"><span>'+m.first+' '+m.last+'</span><i>'+m.why+'</i></a>'});
+  if(pool().length>3)R.push('<a href="#" class="quiet" data-more="1">others →</a>');return R.join('')}
+var CL=document.createElement('div');CL.className='clist';CL.id='clist';$('card').insertBefore(CL,$('nav'));
+function listing(v){var C=$('card');
+  if(v&&v.listing){CL.innerHTML=rowsHTML();CL.classList.add('on');C.classList.add('listing');C.classList.remove('at-rest','at-link');$('ph').classList.remove('at-rest','at-link');
+    LY.base0=-80;solve(v,-80);setBase(-80+LY.kbShift)}
+  else{C.classList.remove('listing');CL.classList.remove('on')}}
+var rn1=OCPeople.render;OCPeople.render=function(v){rn1(v);listing(v);
+  if(v.route=='pulse'&&pst()=='one'&&$('back'))$('back').onclick=function(e){e.preventDefault();ui.pstep='found';ui.who=null;swap()}};
+document.addEventListener('click',function(e){var t=e.target,a=t.closest&&t.closest('#clist a, .words a.pick, .words a.ig');if(!a)return;e.preventDefault();e.stopPropagation();
+  if(a.classList.contains('ig'))return;
+  if(a.classList.contains('pick')){ui.only=ui.only==a.dataset.o?'':a.dataset.o;turn=0;swapAt=now();beatAt=now();swap();return}
+  if(a.dataset.more){turn=(turn+1)%Math.ceil(pool().length/3);swapAt=now();beatAt=now();swap();return}
+  ui.who=shown()[+a.dataset.i];ui.pstep='one';swap()},true);
+/* "this is me" (9 dec): the slide's moment runs at its own speed (the rim lights, the light rises into your figure); then
+   one held beat, "this is you.", with your figure lit, and only then pulse opens on the ask. the wait is never on the rim. */
+var cm0=OCPeople.commit;OCPeople.commit=function(v){if(v.action&&v.action.to=='pulse-ready')return new Promise(function(ok){setTimeout(function(){DATA.pulse.ready=true;ui.pstep='saved';ok(view())},300)});return cm0(v)};
+SH.pu_saved=function(p,t){if(r2(p)<.07)return thread(p,t,380,340,(t*.5)%1,1);var F=figure(p,195,334,1.9);return [F[0],F[1],(.85-Math.max(0,F[1]-290)/160)*(1.08+.12*Math.sin(t*1.7)),false,0,0]};
+YM.pu_saved=[195,382];
+var pn0=pname;pname=function(){return pst()=='saved'?'pu_saved':pn0()};
+var pv1=pulseView;pulseView=function(d,u){var s=pst();
+  /* pulse is the club's (members only). a free account meets it as the door: the reason to join, one tap from the bar */
+  if(d.person.role=='free'){ui.jfrom='pulse';return {route:'pulse',mark:'pulse',top:452,h:'pulse finds <b>people.</b>',p:'ask in your own words. it finds<br>the members who fit, and why.',ln:'',meta:'for members of '+CLUB,tab:'pulse',rest:'',action:{kind:'link',label:'become a member →',go:'join'}}}
+  if(s=='hi'){var vh=pv1(d,u);vh.meta='';return vh}
+  if(s=='saved')return {route:'pulse',mark:'pulse',top:404,h:'this is <b>you,</b> '+d.person.first+'.',p:'members who ask pulse<br>can find you now.',ln:'',meta:'',action:null,tab:'pulse',rest:''};
+  return pv1(d,u)};
+var yv1=youView;youView=function(d,u){ui.jfrom='you';return yv1(d,u)};
+var jv1=joinView;joinView=function(d,u){var v=jv1(d,u);if(ui.jfrom=='pulse'&&v.back=='you'){v.mark='← pulse';v.back='pulse';v.tab='pulse'}
+  if(/j-home/.test(v.ln||''))v.ln='<a href="#" class="go j-pulse"><span>meet pulse →</span></a>';   // joining lands in what you joined for
+  return v};
+/* one bar for everyone (Ayush, 8 dec): home · pulse · you. your rooms live inside you. the pulse mark is its picture in
+   small: a sphere of dots with your dot under it, the same weight as home's ring and you's dot (the 46-dot ball read as a blob) */
+var orbI2=(function(){var o='<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">',i,a;
+  for(i=0;i<12;i++){a=i/12*6.2832;o+='<circle cx="'+(11+Math.cos(a)*7).toFixed(2)+'" cy="'+(8.5+Math.sin(a)*7).toFixed(2)+'" r=".95"/>'}
+  [.7854,2.3562].forEach(function(b){o+='<circle cx="'+(11+Math.cos(b)*7).toFixed(2)+'" cy="'+(8.5+Math.sin(b)*2.4).toFixed(2)+'" r=".7"/>'});
+  return o+'<circle cx="11" cy="17.8" r=".55"/><circle cx="11" cy="20.6" r="1.35"/></svg>'})();
+nav=function(on){return [['home',dots(ringI,1.3)],['pulse',orbI2],['you',dots([[11,11]],3)]].map(function(n){return '<a href="#" data-to="'+n[0]+'"'+(n[0]==on?' aria-current="page"':'')+'>'+n[1]+'<span>'+n[0]+'</span></a>'}).join('')};
+/* the life of a gathering, walkable in one app (sample only; the real app knows the date and our answer) */
+var hv2=homeView;homeView=function(d,u){var v=hv2(d,u),s=d.entry&&d.entry.state,t=d.today,nx=null;
+  if(s=='applied'||s=='look_closer')nx=['accepted','our yes arrives'];
+  else if((s=='coming'||s=='paid')&&t=='before')nx=['day',"it's the day"];
+  else if((s=='coming'||s=='paid')&&t=='day')nx=['here',"you're in the room"];
+  else if(t=='here')nx=['close','before we close'];
+  else if(t=='close'&&u.answered)nx=['after','the morning after'];
+  if(nx)v.ln=(v.ln?v.ln+'<br>':'')+'<a href="#" class="go smp" data-smp="'+nx[0]+'"><span>sample: '+nx[1]+' →</span></a>';
+  return v};
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('.smp, .j-pulse');if(!a)return;e.preventDefault();e.stopPropagation();if(busy)return;
+  if(a.classList.contains('j-pulse')){ui.jstep=null;ui.pstep=null;DATA.pulse.ready=false;go('pulse');return}
+  var to=a.dataset.smp;if(to=='accepted'){DATA.entry={state:'accepted'};swap();return}jump(to)},true);
+var rn2=OCPeople.render;OCPeople.render=function(v){if(v.tab=='your rooms')v.tab='you';rn2(v);
+  if(v.route=='pulse'&&pst()=='saved'&&!ui.savedT)ui.savedT=setTimeout(function(){ui.savedT=null;if(route=='pulse'&&pst()=='saved'){ui.pstep='ask';swap()}},RM?400:2800)};
+/* the same pictures, the same places as the approved sample: the picture sits where the sample put it, whatever the words say */
+var sv1=solve;solve=function(v,b){var r=sv1(v,b);
+  if(v&&v.route=='pulse'&&!LY.kb&&innerHeight>=780){var s=pst(),lst=!!v.listing,top=lst?.25:(s=='ask'||s=='making')?.28:.34,pic=Math.max(CTx*top,lst?190:s=='ask'?180:190),o=OFF[cur];
+    if(o){o[1]=Math.round(pic-300);$('words').style.paddingTop=Math.round(pic+(lst?96:108))+'px'}}
+  return r};
+/* the sample's people: sixteen to page through, each with what they do and where they stand */
+[['Kabir','Soni','small public libraries','open to collaborating'],['Naina','Kothari','stone and shade','hiring'],['Arjun','Rathore','schools in villages','open to collaborating'],['Tara','Mehta','repairing stepwells','open to being hired'],['Vivaan','Jain','low cost housing','hiring'],['Sana','Qureshi','lime plaster','open to collaborating'],['Harsh','Vyas','bamboo shelters','open to being hired'],['Diya','Agarwal','haveli homes','hiring'],['Yash','Purohit','drawing old markets','open to collaborating'],['Mitali','Sen','craft studios','open to being hired'],['Neel','Khandelwal','cooler roofs','open to collaborating'],['Rhea','Bhandari','gardens on terraces','open to being hired']].forEach(function(x,i){
+  DATA.directory.push({id:'dx'+i,first:x[0],last:x[1],craft:'architecture',city:'jaipur',links:['instagram'],why:x[2]+' · '+x[3],st:x[3],tags:'sustainable architect architecture jaipur '+x[2]})});
+search=function(q){var w=q.toLowerCase().split(/[^a-z]+/).filter(function(x){return x.length>3}).map(function(x){return x.replace(/s$/,'')});
+  return DATA.directory.filter(function(m){return w.some(function(x){return (m.tags+' '+m.craft).indexOf(x)>=0})}).slice(0,15)};
+askNow=function(){var q=(ui.query||'').trim();if(!q||busy)return;ui.asks=ui.asks.filter(function(x){return x!=q});ui.asks.unshift(q);ui.asks=ui.asks.slice(0,8);
+  setPass(false);ui.found=search(q);ui.only='';ui.who=null;hit=Math.min(3,ui.found.length);turn=0;ui.pstep='looking';swap();
+  setTimeout(function(){if(pst()=='looking'&&hit){var e=document.querySelector('#words p');if(e){e.style.transition='opacity .5s';e.style.opacity=0;setTimeout(function(){e.textContent=hit>1?'a few stand out.':'someone stands out.';e.style.opacity=1},500)}}},RM?0:2600);
+  setTimeout(function(){if(pst()!='looking')return;ui.pstep='found';swap()},RM?0:4600)};   // 9 dec: a pause of its own (sweep 2.6 s, held 2 s), then the list comes back row by row
+/* ---- the opening's timeline (one for every open): dot -> words -> the dot opens -> home ---- */
+function say(h,p,first){var w=$('words');if(first){$('h1').innerHTML=h;$('p1').innerHTML=p||'';w.classList.remove('fade');return}
+  w.classList.add('fade');tm.push(setTimeout(function(){$('h1').innerHTML=h;$('p1').innerHTML=p||'';w.classList.remove('fade')},450))}
+function handoff(){if(!OPENING)return;OPENING=false;$('h1').style.textWrap='';tm.forEach(clearTimeout);var c=$('card');c.style.pointerEvents='';c.style.opacity=1;$('ph').removeEventListener('pointerup',handoff);if(/[?&]ready/.test(location.search))DATA.pulse.ready=true;var gq=(location.search.match(/[?&]go=([a-z_]+)/)||[])[1];go(gq||'home')}   /* design only: ?go=<route> lands on any screen */
+route='open';morphTo('court');k=1;OCPeople.render(view());
+var c0=$('card');c0.style.opacity=0;c0.style.pointerEvents='none';c0.style.transition='opacity .9s ease';
+you[0]=195+OC[0];you[1]=300+OC[1];CT0=now();OPENING=true;$('h1').style.textWrap='balance';$('h1').innerHTML='';$('p1').innerHTML='';
+if(!isNaN(FZ)){$('h1').innerHTML=FZ<.7?'':FZ<2.2?'creatives, from <b>every corner.</b>':'you belong <b>here.</b>';$('p1').innerHTML=FZ>=2.2?'welcome to orange chowk':''}
+else if(RM){say('you belong <b>here.</b>','welcome to orange chowk',true);tm.push(setTimeout(handoff,700))}
+else{tm.push(setTimeout(function(){say('creatives, from <b>every corner.</b>','',true)},700));tm.push(setTimeout(function(){say('you belong <b>here.</b>','welcome to orange chowk')},2100));tm.push(setTimeout(handoff,3400));
+  $('ph').addEventListener('pointerup',handoff)}
+/* 9 dec: pulse's promise is "and why": the person says what you asked */
+var pv9=pulseView;pulseView=function(d,u){var v=pv9(d,u);if(pst()=='one'&&ui.who&&ui.asks&&ui.asks[0])v.meta='found for “'+esc(ui.asks[0])+'”';
+  if(d.person.role=='free'&&v.meta&&/for members/.test(v.meta))v.meta='';return v};
+/* 9 dec: calm never means ignoring you. a tap during a morph waits for it, then goes */
+var go9=go,goQ=null,goT=0;go=function(r){if(!busy){go9(r);return}goQ=r;clearInterval(goT);var n=0;goT=setInterval(function(){if(!busy||++n>50){clearInterval(goT);var q=goQ;goQ=null;if(q&&!busy)go9(q)}},80)};
+/* one place, one dot: quiet screens keep the chowk, faint, and you stay in it; the door shows you just outside its ring */
+SH.quiet=function(p,t){var r=SH.court(p,t);r[2]*=.16;r[3]=false;return r};SH.shelf=SH.quiet;SH.notes=SH.quiet;SH.yedit=SH.quiet;
+/* 10 dec: one picture language, one dot moving through it.
+   square = the chowk (orange chowk itself) · arch = a gathering, a door into a room · ring = people (a room sitting
+   in a circle, you, your time) · sphere = everyone (pulse) · thread = pulse reaching you.
+   where your dot stands says where you are: outside the gate, at the threshold, inside. */
+function archPt(u,cx,base,w,h){var rad=w/2,L1=h-rad,L2=Math.PI*rad,s=u*(2*L1+L2);   // a point along an arch's outline
+  if(s<L1)return [cx-rad,base-s];if(s<L1+L2){var a=Math.PI+(s-L1)/rad;return [cx+Math.cos(a)*rad,base-L1+Math.sin(a)*rad]}return [cx+rad,base-L1+(s-L1-L2)]}
+/* the pass and the door: tonight's arch, faint, behind your pass; you stand at its threshold */
+SH.door=function(p,t){var r=SH.gathering(p,t,{});r[2]*=.3;r[3]=false;return r};SH.pass=SH.door;
+/* your rooms: an arcade. one arch for every room you sat in, the newest nearest, the first deepest. a slow light walks the corridor */
+SH.rooms=function(p,t){var M=roomsList(DATA).length,VY=290,B0=392,W0=150,H0=250;   // eye level a little below mid-arch
+  if(!M){var A0=archPt(p.u,195,B0,W0,H0);return [A0[0]+p.g*1.6,A0[1]+p.g2*1.6,.16,false,0,0]}   // nothing yet: one faint arch, waiting
+  var S=0,d,s;for(d=0;d<M;d++)S+=Math.pow(.8,d);var q=p.w*S;for(d=0;d<M-1;d++){q-=Math.pow(.8,d);if(q<0)break}   // dots by size: near arches get more
+  s=Math.pow(.8,d);var base=VY+(B0-VY)*s;
+  if(p.u<.1&&d==0){var a2=p.u*62.832;return [195+Math.cos(a2)*W0*.3,B0-8+Math.sin(a2)*5,.75,false,0,0]}   // the newest room's floor
+  var A=archPt(p.u,195,base,W0*s,H0*s);
+  return [A[0]+p.g*1.3*s,A[1]+p.g2*1.3*s,(.25+.7*Math.pow(s,1.2))*(.8+.2*Math.sin(t*.5-d*.8)),false,0,0]};
+/* the club's door: the chowk, you outside its gate. sent: at the gate. our yes: let in, the chowk lights round you. yours: your rings */
+SH.join=function(p,t,st){var s=ui.jstep||'door';if(s=='mark'||s=='kept')return SH.you(p,t);var r=SH.court(p,t),inn=s=='yes'||s=='in';
+  r[2]*=inn?1:s=='sent'?.55:.35;r[3]=false;return r};
+var yaS=youAt;youAt=function(k,st){var e=DATA.entry&&DATA.entry.state,td=DATA.today,s=ui.jstep||'door';
+  if(k=='rooms')return roomsList(DATA).length?[195,408]:[195,420];
+  if(k=='pass'||k=='door')return [195,394];
+  if(k=='gathering'){if(td=='here'||td=='close')return [195,334];   // inside, among the seats
+    if(e=='coming'||e=='paid')return [195,388];if(e=='accepted')return [195,406];   // on the threshold · at the door
+    if(e=='applied'||e=='look_closer')return [195,428];if(e=='not_this_time')return [195,452];return [195,416]}   // asked · not this time · looking
+  if(k=='join')return s=='door'||s=='q'?[195,470]:s=='sent'?[195,430]:[195,300];
+  return yaS(k,st)};
+/* you: the rings of your time read as rings (tree rings), not a fuzzy disc */
+SH.you=function(p,t){var cx=195,cy=300,n=Math.min(6,Math.floor(Math.sqrt(p.u)*7)),R=24+n*17,dir=n%2?-1:1,th=p.w*6.2832+dir*t*(.05+.012*(6-n));
+  var r=R+p.g*.55+.7*Math.sin(3*th+t*.3+n),X=cx+Math.cos(th)*r,Y=cy+Math.sin(th)*r;
+  return [X,Y,.42+.4*Math.exp(-Math.pow(ad(th,t*.22*dir+n),2)/.4)-.03*n,false,(cx-X)/r,(cy-Y)/r]};
+var QK={notes:1,shelf:1,yedit:1,quiet:1},ya9=youAt;youAt=function(k,st){if(QK[k]){var cd=document.getElementById('card'),ct=cd?cd.getBoundingClientRect().top:CTx;return [195,Math.max(30-OC[1],Math.min(420,ct-OC[1]-30))]}return ya9(k,st)};   // quiet screens: you wait just above the card
+/* ===== 10 dec, round 2 (Ayush's notes) =====
+   people are marks (design/membership): each person's own rosette of dust, made once in "make your mark".
+   the club is a ring you come closer to, are let into, and become part of. */
+var MINE={k:7,d:4.2,rot:.2,spin:.3};   // Aanya's mark (sample)
+function hsh(s){var h=7;s=String(s);for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))%99991;return h}
+function markOf(id){var h=hsh(id);return {k:3+h%7,d:1.6+(h%13)/3.2,rot:(h%17)/9,spin:((h>>3)%9)/7}}
+/* a point of a mark. dots keep a home on the figure: 65% stay close, 26% drift a little, 9% wander (loose = not yet shaped) */
+function markP(m,p,t,cx,cy,S,loose){var R=m.k,dd=m.d,ext=(R-1)+dd,a=p.u*TAU,X=(R-1)*Math.cos(a)+dd*Math.cos((R-1)*a),Y=(R-1)*Math.sin(a)-dd*Math.sin((R-1)*a),
+  rad=Math.sqrt(X*X+Y*Y)/ext,ang=Math.atan2(Y,X)+(m.rot||0)+(m.spin||0)*rad+t*.015,tier=p.w<.65?0:p.w<.91?1:2,
+  j=S*(.018+loose*[.05,.2,.5][tier])+tier*1.2;
+  return [cx+Math.cos(ang)*rad*S+p.g*j,cy+Math.sin(ang)*rad*S+p.g2*j,(.5+.45*rad)*(1-.3*loose*tier),false,0,0]}
+function isMember(){return DATA.person.role!='free'}
+/* you: your mark round your dot. before you have one (free), the same dust, still unshaped */
+SH.you=function(p,t){return isMember()?markP(MINE,p,t,195,300,98,0):markP(MINE,p,t,195,300,84,1)};
+/* someone else: their mark, cream, their dot at its centre. you stand below; connecting walks you up to them */
+SH.person=function(p,t,st){var r=markP(markOf(ui.person),p,t,195,282,90,0);r[2]*=.95;return r};
+otherAt=function(){return [195,282]};
+/* the club: a ring of dust in a faint field. you come closer with each answer; our yes opens a gap; paying lets you in */
+var CC=[195,262],CR=104,jInAt=-99,JQP=[[296,384],[256,368],[228,358]],J0=[312,400];
+function jYou(){var s=ui.jstep||'door';if(s=='door')return J0;if(s=='q')return JQP[Math.min(2,ui.jq||0)];if(s=='sent'||s=='yes')return [216,354];
+  if(s=='in'){var T=now()-jInAt,g=[CC[0]+Math.cos(.98)*CR,CC[1]+Math.sin(.98)*CR];if(T<1.4){var q=ease(T/1.4);return [mix(216,g[0],q),mix(354,g[1],q)]}return g}
+  return CC}
+SH.join=function(p,t){var s=ui.jstep||'door',Y=jYou(),T=now()-jInAt;
+  if(s=='mark')return markP(MINE,p,t,CC[0],CC[1],92,.55);
+  if(s=='kept')return markP(MINE,p,t,CC[0],CC[1],100,0);
+  var th=p.u*TAU,gw=s=='yes'?.16:0,R=CR,warm=0,gather=0;
+  if(s=='in'){gw=T<1.4?.16+.14*ease(T/1.4):.3*(1-ease((T-1.4)/1.4));R=CR+3*ease((T-1.4)/1.4);gather=ease((T-1.2)/1.6);
+    var wf=.98+Math.max(0,T-2.8)*3.3;if(T>2.8&&T<6.6)warm=1.4*Math.exp(-Math.pow(ad(th,wf),2)/.24)*(1-ease((T-5.8)/.8))}   // the ring closes round you, then warmth runs once round it
+  if(p.w>.93&&s!='in'){var a=r3(p),X0=J0[0],Y0=J0[1];return [mix(X0,Y[0],a)+p.g*2,mix(Y0,Y[1],a)+p.g2*2,.12+.5*a,false,0,0]}   // the trail you walked
+  if(p.w>.72){var fx=20+r3(p)*350,fy=90+r2(p)*370;var rx=CC[0]+Math.cos(th)*R,ry=CC[1]+Math.sin(th)*R;   // the field: loose dust, gathers into the ring as you join
+    return [mix(fx+Math.sin(t*.05+p.u*9)*5,rx+p.g*3,gather),mix(fy,ry+p.g2*3,gather),.18+.45*gather,false,0,0]}
+  var dA=ad(th,.98);if(gw&&Math.abs(dA)<gw/2)th=.98+(dA<0?-1:1)*(gw/2)+dA*.15;   // the gap: dust steps aside beside your dot
+  var r=R+p.g*2.3+1.5*Math.sin(3*th+t*.25),br=(s=='yes'?.55+.3*Math.exp(-Math.pow(ad(th,.98),2)/.2):.62)+(s=='in'?.25*gather:0);
+  return [CC[0]+Math.cos(th)*r,CC[1]+Math.sin(th)*r,br+1.2*warm,warm>.35,0,0]};
+var cm2=OCPeople.commit;OCPeople.commit=function(v){if(v.action&&v.action.to=='join-pay'){jInAt=now();
+    setTimeout(function(){var w=$('words');if(w&&ui.jstep=='in'){w.style.transition='none';w.style.opacity=0;setTimeout(function(){w.style.transition='opacity 1.2s';w.style.opacity=1},RM?0:3600)}},320)}
+  return cm2(v)};   // "you're in" waits for the ring to close and the warmth to go round
+/* the door and your pass: the QR is the picture; the chowk steps back behind it, faint */
+SH.door=function(p,t){var r=SH.court(p,t);r[2]*=.4;r[3]=false;return r};SH.pass=SH.door;
+SH.quiet=function(p,t){var r=SH.court(p,t);r[2]*=.4;r[3]=false;return r};SH.shelf=SH.quiet;SH.notes=SH.quiet;SH.yedit=SH.quiet;
+/* your rooms, reachable from your page: a link under your name */
+var yv2=youView;youView=function(d,u){var v=yv2(d,u),n=roomsList(d).length;return v};   /* 10 dec (Ayush): no controls outside; rooms live in the card and open their own page */
+/* pulse: the asking breathes longer (the globe pulses, the light passes twice), then a few step out, held, then the list.
+   the found picture starts from where the looking left them: no dissolve and re-form */
+SH.pu_looking=function(p,t){var T=since(t);if(r2(p)<.07)return thread(p,t,380,346,T<.8?T/.8:(t*.9)%1,.9);
+  var B=crowd(p,t,.3),br0=1+.06*Math.sin(T*3.2)*(1-ease((T-3.4)/.6)),cx=195,cy=270;B[0]=cx+(B[0]-cx)*br0;B[1]=cy+(B[1]-cy)*br0;
+  var ph=((Math.max(0,T-.5))%1.7)/1.7,front=352-ph*200,on=T<3.9?1:0,br=B[2]*.32+on*1.05*Math.exp(-Math.pow(B[1]-front,2)/170);
+  if(hit&&r3(p)<.42){var S=seat(Math.floor(p.w*997)%hit,hit),q=ease((T-3.7)/1.3);return [mix(B[0],S[0]+p.g*5,q),mix(B[1],S[1]-14+p.g2*5,q),mix(br,.95,q),false,0,0]}
+  return [B[0],B[1],br*(1-.65*ease((T-3.9)/1)),false,0,0]};
+var ask3=askNow;askNow=function(){var q=(ui.query||'').trim();if(!q||busy)return;ui.asks=ui.asks.filter(function(x){return x!=q});ui.asks.unshift(q);ui.asks=ui.asks.slice(0,8);
+  setPass(false);ui.found=search(q);ui.only='';ui.who=null;hit=Math.min(3,ui.found.length);turn=0;ui.pstep='looking';swap();
+  setTimeout(function(){if(pst()=='looking'&&hit){var e=document.querySelector('#words p');if(e){e.style.transition='opacity .5s';e.style.opacity=0;setTimeout(function(){e.textContent=hit>1?'a few stand out.':'someone stands out.';e.style.opacity=1},500)}}},RM?0:4700);
+  setTimeout(function(){if(pst()!='looking')return;ui.fromLook=true;ui.pstep='found';swap()},RM?0:6800)};
+var rn3=OCPeople.render;OCPeople.render=function(v){rn3(v);if(ui.fromLook&&v.route=='pulse'&&pst()=='found'){ui.fromLook=false;swapAt=now()-2}};
+/* design only: ?stage=applied|look_closer|accepted|coming|day|here|close|after walks one gathering's life */
+var STG=(location.search.match(/[?&]stage=([a-z_]+)/)||[])[1];
+var JST=(location.search.match(/[?&]jstep=([a-z]+)/)||[])[1];if(JST){ui.jstep=JST;if(JST=='in'){jInAt=now()+4.6;DATA.person.role='member'}}   // design only: land on a step of the club
+if(STG){if(/^(day|here|close|after)$/.test(STG)){DATA.today=STG;DATA.entry={state:STG=='after'?'came':'coming'}}else DATA.entry={state:STG}}
+/* the dot never sits on words: it keeps 34 px of air above the title */
+var yaT=youAt;youAt=function(k,st){var Y=k=='join'?jYou():k=='person'?[195,412-72*(st&&st.m||0)]:yaT(k,st),h=document.getElementById('h1');
+  if(h&&h.textContent&&!OPENING){var top=h.getBoundingClientRect().top-OC[1]-34;if(Y[1]>top&&Y[1]<top+120)Y=[Y[0],top]}return Y};
+/* ===== 10 dec, round 3 (Ayush: "flowers no, the 3d rings were cool"; "let the user actually create the pattern") =====
+   a person = their own mark (a pattern they drew) turning slowly in space, held by two rings that tumble round it. */
+P.forEach(function(p){p.al=Math.min(1,p.al*1.45);p.s*=1.22});   // dust reads on a phone: every grain a little bigger and brighter
+function r3d(x,y,z,ax,ay){var c=Math.cos(ax),s=Math.sin(ax),y1=y*c-z*s,z1=y*s+z*c,c2=Math.cos(ay),s2=Math.sin(ay),x2=x*c2+z1*s2,z2=-x*s2+z1*c2,f=520/(520-z2);return [x2*f,y1*f,z2]}
+/* a mark = the line you drew (radius 0..1, angle), repeated round your dot k times; with an even k every other copy is mirrored (a kaleidoscope) */
+function seedMark(id,k){var h=hsh(id),pts=[],a0=(h%628)/100,b=.6+(h%7)/10,c=1+(h%5);for(var i=0;i<110;i++){var s=i/109;   // sample: one unhurried stroke outward, the way a finger would draw it
+  pts.push([.14+.86*Math.pow(Math.sin(Math.PI*s*.5+.2*s),1.2),a0+b*s+.22*Math.sin(s*c*3.1)])}return {k:k||3+h%5,pts:pts}}
+ui.mk=ui.mk||seedMark('aanya mehra',6);ui.mkNew=false;   // sample: the mark Aanya drew
+function mkPt(mk,u,p,loose){var n=mk.pts.length;if(n<3)return null;var f=u*n*mk.k,idx=Math.floor(f),i=idx%n,j=Math.floor(idx/n)%mk.k,q=mk.pts[i],q2=mk.pts[i+1];
+  if(q2&&!q2[2]){var fr=f-idx,dA=ad(q2[1],q[1]);q=[q[0]+(q2[0]-q[0])*fr,q[1]+dA*fr]}   // fill between the points of a stroke, never across strokes
+  var th=(mk.k%2==0&&j%2?-q[1]:q[1])+j*TAU/mk.k,tier=p.w<.65?0:p.w<.91?1:2,jr=.012+(loose||0)*[.03,.12,.35][tier];
+  return [Math.cos(th)*q[0]+p.g*jr,Math.sin(th)*q[0]+p.g2*jr,q[0]]}
+function figure3(p,t,cx,cy,S,mk,ph,loose){var u=p.u;ph=ph||0;
+  if(u<.6){var m=mkPt(mk,u/.6,p,loose);if(!m){var a=p.w*TAU+t*.05,r=Math.sqrt(u/.6)*S*.7+p.g*4;return [cx+Math.cos(a)*r,cy+Math.sin(a)*r,.4,false,0,0]}   // no mark yet: unshaped dust
+    var M=r3d(m[0]*S,m[1]*S,0,.38*Math.sin(t*.21+ph),.55*Math.sin(t*.17+ph+1));return [cx+M[0],cy+M[1],(.55+.4*m[2])*(.82+.22*M[2]/S),false,0,0]}
+  var two=u<.8,th=(two?(u-.6)/.2:(u-.8)/.2)*TAU,R=S*(two?1.2:1.4)+p.g*1.5,
+    Q=r3d(Math.cos(th)*R,Math.sin(th)*R,0,two?1.15+t*.23+ph:.5+Math.sin(t*.13+ph)*.5,two?.3+Math.sin(t*.11+ph)*.4:t*.19+ph);
+  return [cx+Q[0],cy+Q[1],.28+.55*(Q[2]/R+1)/2,false,0,0]}
+SH.you=function(p,t){return figure3(p,t,195,306,62,isMember()?ui.mk:{k:1,pts:[]},0,0)};
+var THEM={};function theirMk(id){return THEM[id]||(THEM[id]=seedMark(String(id)))}
+function pA(m){return [mix(130,172,m),290]}function pB(m){return [mix(262,220,m),290]}   // connected: the two figures' rings link
+SH.person=function(p,t,st){var m=st&&st.m||0,A=pA(m),B=pB(m),one=p.u<.55,q={u:one?p.u/.55:(p.u-.55)/.45,w:p.w,g:p.g,g2:p.g2};
+  return one?figure3(q,t,A[0],A[1],46,theirMk(ui.person),1.7,0):figure3(q,t,B[0],B[1],38,ui.mk,0,0)};
+otherAt=function(st){return pA(st&&st.m||0)};
+/* make your mark: draw round your dot; the dust repeats your line. pick how many times it repeats. */
+var drawing=false;
+function mkTouch(e,down){if(route!='join'||ui.jstep!='mark')return;var r=cv.getBoundingClientRect(),x=e.clientX-r.left-OC[0]-CC[0],y=e.clientY-r.top-OC[1]-CC[1],rr=Math.sqrt(x*x+y*y)/92;
+  if(down){if(rr>1.5)return;drawing=true;if(!ui.mkNew){ui.mk={k:ui.mk.k||6,pts:[]};ui.mkNew=true}}
+  if(!drawing||rr>1.3)return;var th=Math.atan2(y,x),L=ui.mk.pts,l=L[L.length-1];if(!down&&l&&Math.abs(l[0]-rr)<.015&&Math.abs(ad(l[1],th))<.02)return;
+  L.push([Math.min(1.1,Math.max(.06,rr)),th,down?1:0]);if(L.length>260)L.shift()}
+PH.addEventListener('pointerdown',function(e){mkTouch(e,true)});PH.addEventListener('pointermove',function(e){mkTouch(e,false)});addEventListener('pointerup',function(){drawing=false});
+var jn3=SH.join;SH.join=function(p,t,st){var s=ui.jstep;
+  if(s=='mark'){if(ui.mkNew&&ui.mk.pts.length>2&&p.u<.8){var m=mkPt(ui.mk,p.u/.8,p,.25);return [CC[0]+m[0]*92,CC[1]+m[1]*92,.5+.45*m[2],false,0,0]}
+    var a=p.w*TAU+t*.05,r=(ui.mkNew?118:60)+p.g*(ui.mkNew?8:18);return [CC[0]+Math.cos(a)*r,CC[1]+Math.sin(a)*r,ui.mkNew?.28:.55,false,0,0]}   // waiting dust, then the spare dust steps back round the edge
+  if(s=='kept')return figure3(p,t,CC[0],CC[1],80,ui.mk,0,0);return jn3(p,t,st)};
+var jv3=joinView;joinView=function(d,u){var v=jv3(d,u);if(ui.jstep=='mark'){v.p='draw round your dot with a finger.<br>the dust repeats your line. no two are alike.';
+    v.ln=[3,5,6,8].map(function(n){return '<a href="#" class="go mk-k" data-k="'+n+'" style="opacity:'+(ui.mk.k==n?1:.45)+'"><span>'+n+'</span></a>'}).join(' · ')+' · <a href="#" class="go mk-new"><span>start again</span></a>'}return v};
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('.mk-k,.mk-new');if(!a)return;e.preventDefault();e.stopPropagation();
+  if(a.classList.contains('mk-new')){ui.mk={k:ui.mk.k,pts:[]};ui.mkNew=true}else ui.mk.k=+a.getAttribute('data-k');
+  document.querySelectorAll('.mk-k').forEach(function(b){b.style.opacity=+b.getAttribute('data-k')==ui.mk.k?1:.45})},true);
+/* the pass: a real code, drawn in dots, with all the dust gathered into it. nothing behind. */
+var QRM='111111101100101111111,100000100100101000001,101110101010101011101,101110101001001011101,101110101111001011101,100000100000001000001,111111101010101111111,000000000111000000000,111100101010010011101,110111001010101101000,000101111011101011011,110001001010111101110,011111101110110011110,000000001000011101101,111111100111110110101,100000100000011101110,101110100001010000100,101110101010000011010,101110101111100111000,100000101001110001100,111111101111011000110'.split(','),QD=[];
+QRM.forEach(function(r,y){for(var x=0;x<r.length;x++)if(r[x]=='1')QD.push([x,y])});
+qr=function(){var n=QRM.length,c=10,o='';QD.forEach(function(m){o+='<circle cx="'+(m[0]*c+c/2+10)+'" cy="'+(m[1]*c+c/2+10)+'" r="3.3"/>'});
+  return '<svg width="200" height="200" viewBox="0 0 '+(n*c+20)+' '+(n*c+20)+'" aria-label="your pass code" fill="rgba('+INK+',.9)">'+o+'</svg>'};
+var qrR=null,qrAt=0;if(/dbg/.test(location.search))setInterval(function(){var d=document.getElementById('dbg')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'dbg'}));d.style.cssText='position:fixed;top:100px;left:8px;z-index:99;color:#f80;font:11px monospace';var s=document.querySelector('#story svg'),b=s&&s.getBoundingClientRect(),c=cv.getBoundingClientRect();d.textContent=JSON.stringify({q:qrR,OC:OC,cur:cur,svg:b&&[b.left,b.top,b.width],cv:[c.left,c.top]})},1000);
+SH.door=function(p,t){var nw=performance.now();if(nw-qrAt>400){qrAt=nw;var s=[].filter.call(document.querySelectorAll('svg[aria-label="your pass code"]'),function(e){for(var n=e;n&&n.nodeType==1;n=n.parentNode)if(getComputedStyle(n).opacity<.05||getComputedStyle(n).display=='none')return false;return e.getBoundingClientRect().width>0})[0],cr=cv.getBoundingClientRect(),b=s&&s.getBoundingClientRect();qrR=b&&b.width?(function(){var m=Math.min(b.width,b.height);return {l:b.left-cr.left+(b.width-m)/2,t:b.top-cr.top+(b.height-m)/2,w:m}})():null}
+  if(!qrR){var a=p.w*TAU;return [195+Math.cos(a)*60*Math.sqrt(p.u),300+Math.sin(a)*60*Math.sqrt(p.u),.3,false,0,0]}
+  var c=qrR.w/(QRM.length+2),m=QD[Math.floor(p.u*QD.length)];
+  return [qrR.l+(m[0]+1.5)*c+p.g*c*.17+Math.sin(t*.7+p.w*20)*c*.05-OC[0],qrR.t+(m[1]+1.5)*c+p.g2*c*.17-OC[1],.7,false,0,0]};SH.pass=SH.door;
+SH.quiet=function(p,t){var r=SH.court(p,t);r[2]*=.55;r[3]=false;return r};SH.shelf=SH.quiet;SH.notes=SH.quiet;SH.yedit=SH.quiet;
+/* every change of picture starts from where the dust is now (no jump back to the last shape when you tap mid-way) */
+SH.hold=function(p){return [p.hx,p.hy,p.hb,false,0,0]};
+var mtH=morphTo;morphTo=function(n){var n2=n=='pulse'?pname():n=='home'?'court':n;if(n2==cur||RM||OPENING||!SH[cur])return mtH(n);
+  if(n2=='pu_search'&&cur=='pu_everyone'){var r0=mtH(n);k=1;return r0}   // asking -> looking is the same globe: no morph at all
+  var t=performance.now()/1000,mv=ease((k-.2)/.6);OFF.hold=[0,0];
+  for(var i=0;i<N;i++){var p=P[i],b=SH[cur](p,t,st)[2];if(k<1&&prev&&SH[prev])b=mix(SH[prev](p,t,stPrev)[2],b,mv);p.hx=p.px;p.hy=p.py;p.hb=b}
+  cur='hold';return mtH(n)};
+/* pulse: one picture from asking to the answer. the globe breathes, the light passes, then the same dust walks out into the people found. */
+var askT0=-99;
+function lookAt(p,t,T){if(r2(p)<.07)return thread(p,t,380,346,T<.8?T/.8:(t*.9)%1,.9);
+  var B=crowd(p,t,.12),b0=1+.06*Math.sin(T*3.2)*ease(T/.8),cx=195,cy=270;B[0]=cx+(B[0]-cx)*b0;B[1]=cy+(B[1]-cy)*b0;
+  var ph=(Math.max(0,T-.5)%1.7)/1.7,front=352-ph*200;return [B[0],B[1],B[2]*.32+(T<3.9?1.05:0)*Math.exp(-Math.pow(B[1]-front,2)/170),false,0,0]}
+SH.pu_search=function(p,t){var T=now()-askT0,L=lookAt(p,t,T),q=ease((T-3.8)/1.9);if(q<=0||!pool().length)return L;
+  var s0=swapAt;swapAt=-1e6;var F=SH.pu_found(p,t);swapAt=s0;return [mix(L[0],F[0],q),mix(L[1],F[1],q),mix(L[2],F[2],q),false,0,0]};
+var pnS=pname;pname=function(){var s=pst();if(s=='looking'||(s=='found'&&pool().length))return 'pu_search';return pnS()};
+askNow=function(){var q=(ui.query||'').trim();if(!q||busy)return;ui.asks=ui.asks.filter(function(x){return x!=q});ui.asks.unshift(q);ui.asks=ui.asks.slice(0,8);
+  setPass(false);ui.found=search(q);ui.only='';ui.who=null;hit=Math.min(3,ui.found.length);turn=0;askT0=now();ui.pstep='looking';swap();
+  setTimeout(function(){if(pst()=='looking'&&hit){var e=document.querySelector('#words p');if(e){e.style.transition='opacity .5s';e.style.opacity=0;setTimeout(function(){e.textContent=hit>1?'a few stand out.':'someone stands out.';e.style.opacity=1},500)}}},RM?0:4300);
+  setTimeout(function(){if(pst()=='looking')ui.pstep='found',swap()},RM?0:5900)};
+/* words never sit under the top label: at least 28 px of air below it */
+var svL=solve;solve=function(v,base){svL(v,base);var M=$('mark'),W=$('words'),S=window.SOLVED,R=document.documentElement.style;
+  /* one title line: on every picture screen the title sits on the same line; the picture moves down with it, never the words up into it */
+  if(S&&S.picH&&!LY.kb){var ct=parseFloat(R.getPropertyValue('--ct'))||0,wh=S.wordsBottom-S.wordsTop,FT=Math.min(ct-222,ct+64-wh-28),d=Math.round(FT-S.wordsTop);
+    if(d<0)d=0;   // the picture never moves up toward the top label
+    if(d){W.style.paddingTop=(S.wordsTop+d)+'px';var o=OFF[v.route];if(o){o=[o[0],o[1]+d];OFF[v.route]=OFF[cur]=OFF._=o;if(v.qr)OFF.door=o}
+      R.setProperty('--pt',(S.picTop+d)+'px');S.wordsTop+=d;S.wordsBottom+=d;S.picTop+=d}}
+  /* 10 dec (Ayush): the globe and the tumbling rings came up under the top label; give them air there, the title keeps its place */
+  var nud={pulse:30,you:30}[v.route];if(nud&&!LY.kb){var o2=OFF[v.route]||OFF._;if(o2){o2=[o2[0],o2[1]+nud];OFF[v.route]=OFF[cur]=OFF._=o2}}
+  W.style.setProperty('--wt',(parseFloat(W.style.paddingTop)||0)+'px');
+  if(!M||!M.textContent.trim()||LY.kb)return;
+  var mb=Math.round(M.getBoundingClientRect().bottom+28);if((parseFloat(W.style.paddingTop)||0)<mb)W.style.paddingTop=mb+'px'};
+var yaP=youAt;youAt=function(k,st){if(k=='pu_search'||k=='hold')return yaP(pst()=='found'?'pu_found':k=='hold'?prev||'home':'pu_looking',st);if(k=='person'){var Y=pB(st&&st.m||0),h=document.getElementById('h1');return Y}if(k=='you')return [195,300];return yaP(k,st)};
+/* 10 dec polish (sample only): the top label always means one thing. a tab's own page names the tab; anything you reached from somewhere says where it goes back to */
+var vwP=view;view=function(){var v=vwP();if(!v)return v;
+  if(v.route=='you'&&v.mark=='orange chowk')v.mark='you';
+  if(v.route=='rooms'&&!v.back){v.mark='← you';v.back='you'}
+  if(v.route=='rooms'&&v.action&&v.action.label=='the list ↑'){var RL=roomsList(DATA).slice().reverse();if(RL.length)v.action.label=RL.slice(0,3).map(function(r){return r.name}).join(' · ')+' ↑'}   // the page first; the card already names the rooms, a glimpse of the list without covering anything
+  if(v.route=='gathering'&&v.ln=='scroll for the whole afternoon')v.ln='';   // two greys under a title, not four; the dotted cue already says there's more
+  if(v.route=='join'&&ui.jstep=='mark')v.meta='start again as often as you like · once you keep it, it\'s yours';
+  return v};
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('#pass [data-go="rooms"]');if(!a)return;e.preventDefault();e.stopPropagation();ui.ysec=null;setPass(false);go('rooms')},true);
+/* 10 dec (Ayush): your notes live in the shelf. the picture is a page: dust settles into ruled lines, one per note, and your dot is the pen at the end of the last line.
+   standard and quiet: tap a note to change it, swipe it left to let it go (with undo), new note from the card. only you see these. */
+DATA.notes.mine=DATA.notes.mine||[];
+function keepG(k,N){return N&&(N.length||(ui.lastDel&&ui.lastDel.k==k))}
+function noteGroups(){var d=DATA,G=[];
+  if(ui.notesAll){if(keepG('mine',d.notes.mine))G.push({k:'mine',t:'your own',N:d.notes.mine});
+    roomsList(d).slice().reverse().forEach(function(r){var N=d.notes[r.id];if(keepG(r.id,N))G.push({k:r.id,t:r.name+' · '+r.date,N:N})});return G}
+  var r=curRoom(d);return r?[{k:r.id,t:'',N:d.notes[r.id]||(d.notes[r.id]=[])}]:[{k:'tonight',t:'',N:d.notes.tonight}]}
+function ntPlain(h){var e=document.createElement('div');e.innerHTML=(h||'').replace(/<br\s*\/?>/g,' ');return e.textContent.replace(/\s+/g,' ').trim()}
+function ntRows(g){var R=g.N.map(function(n,i){var pv=ntPlain(n[2]);return '<div class="nt" data-k="'+g.k+'" data-i="'+i+'"><label>'+n[0]+'</label><span class="ntx">'+n[1]+'</span>'+(pv?'<span class="ntp">'+pv+'</span>':'')+'</div>'});
+  var L=ui.lastDel;if(L&&L.k==g.k)R.splice(Math.min(L.i,R.length),0,'<div class="nt ud" data-k="'+g.k+'"><span>let go</span><a href="#" data-undo="1">undo</a></div>');return R.join('')}
+function noteCount(){return noteGroups().reduce(function(a,g){return a+g.N.length},0)}
+function notesHTML(){var G=noteGroups();if(!G.length)return '<div class="nts"><div class="nt"><span class="ntx" style="color:var(--sec)">nothing written yet. a note from the card starts the page.</span></div></div>';
+  return '<div class="nts">'+G.map(function(g){return '<div class="ng">'+(g.t?'<em>'+g.t+'</em>':'')+ntRows(g)+'</div>'}).join('')+'</div>'}
+var nvP=notesView;notesView=function(d,u){var v=nvP(d,u),all=!!ui.notesAll,r=all?null:curRoom(d);
+  v.top=404;v.rest=notesHTML();v.p=all?'from every room, and your own.':v.p.replace(/<span class="thread">[\s\S]*<\/span>$/,'');
+  if(all){v.h='your <b>notes.</b>';v.mark='← shelf';v.back='shelf';v.tab='home'}
+  v.meta='only you see these · tap one to open it';
+  v.action={kind:'sheet',label:'new note ↑',html:'',secs:[{k:'nn',t:'new note',html:'<div class="sh"><textarea class="nn" id="nn-in" autocapitalize="none" placeholder="what do you want to remember?"></textarea><div class="two"><a href="#" class="row-btn" data-nn="1">keep it</a></div></div>'}]};return v};
+var shP=shelfView;shelfView=function(d,u){var v=shP(d,u);if(v.action&&v.action.secs){v.action.secs.unshift({k:'notes',t:'your notes',go:'notes'});v.action.label=v.action.label.replace(/^saved/,'notes · saved')}return v};
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('[data-go="notes"]');if(a)ui.notesAll=route=='shelf'},true);
+function noteArr(k){return k=='mine'?DATA.notes.mine:k=='tonight'?DATA.notes.tonight:DATA.notes[k]}
+function nowLbl(){var h=new Date();return ((h.getHours()%12)||12)+':'+('0'+h.getMinutes()).slice(-2)+(h.getHours()<12?' am':' pm')}
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-nn]');if(!b)return;e.preventDefault();e.stopPropagation();var t=($('nn-in')||{}).value||'';t=t.trim();if(!t)return;
+  var g=noteGroups(),k=ui.notesAll?'mine':g[0].k,A=noteArr(k);A.push([ui.notesAll?'today, '+nowLbl():nowLbl(),t.replace(/</g,'&lt;')]);ui.lastDel=null;sheetGo(0);setTimeout(function(){ntRender();ntMeta();ntGrow(k,A.length-1)},RM?0:420)},true);
+function ntRender(){var R=$('rest');if(R&&route=='notes')R.innerHTML=notesHTML()}
+function ntMeta(){}
+var EZ='cubic-bezier(.2,.8,.2,1)',ntT=0;
+function ntGrow(k,i,h0){var n=document.querySelector('#rest .nt[data-k="'+k+'"][data-i="'+i+'"]');if(!n||RM)return;var h=n.offsetHeight;
+  n.style.cssText='height:'+(h0||0)+'px;padding-top:0;padding-bottom:0;opacity:0;overflow:hidden;transition:none';n.offsetHeight;
+  n.style.transition='height .42s '+EZ+',padding .42s '+EZ+',opacity .3s .12s';n.style.height=h+'px';n.style.paddingTop='';n.style.paddingBottom='';n.style.opacity=1;
+  setTimeout(function(){n.style.cssText=''},460)}
+function udArm(ms){clearTimeout(ntT);ntT=setTimeout(function(){var u=document.querySelector('#rest .nt.ud');ui.lastDel=null;
+    if(!u||RM){ntRender();return}var g=u.parentNode,box=g.querySelectorAll('.nt:not(.ud)').length?u:g;box.style.height=box.offsetHeight+'px';box.style.overflow='hidden';box.offsetHeight;
+    box.style.transition='height .4s '+EZ+',opacity .25s,margin .4s '+EZ;box.style.height='0px';box.style.opacity=0;box.style.marginTop='0px';setTimeout(ntRender,430)},ms)}   // undo waits, then the line closes by itself
+function udIn(h){var u=document.querySelector('#rest .nt.ud');if(!u||RM)return;var to=u.offsetHeight;u.style.transition='none';u.style.height=h+'px';u.style.opacity=0;u.offsetHeight;
+  u.style.transition='height .34s '+EZ+',opacity .3s .08s';u.style.height=to+'px';u.style.opacity=1;setTimeout(function(){u.style.cssText=''},380)}
+function ntDel(n){var A=noteArr(n.dataset.k),i=+n.dataset.i;if(!A||!A[i])return;var h=n.offsetHeight;
+  var keep=A[i],done=function(){A.splice(i,1);ui.lastDel={k:n.dataset.k,i:i,n:keep};ntRender();udIn(h);udArm(8000)};
+  if(RM){done();return}
+  n.style.transition='transform .3s '+EZ+',opacity .24s';n.style.transform='translateX(-104%)';n.style.opacity=0;setTimeout(done,300)}
+document.addEventListener('click',function(e){if(route!='notes'||!ui.lastDel||!e.target.closest||!e.target.closest('[data-undo]'))return;e.preventDefault();e.stopImmediatePropagation();var L=ui.lastDel,A=noteArr(L.k);clearTimeout(ntT);A.splice(L.i,0,L.n);ui.lastDel=null;ntRender();ntGrow(L.k,L.i,46)},true);
+/* tap a note (not a swipe) to open it */
+var ntSw=0;document.addEventListener('click',function(e){if(route!='notes'||busy)return;var n=e.target.closest&&e.target.closest('#rest .nt');if(!n||n.classList.contains('ud')||performance.now()-ntSw<350)return;e.preventDefault();e.stopPropagation();ui.note={k:n.dataset.k,i:+n.dataset.i};go('note')},true);
+var ntD=null;document.addEventListener('pointerdown',function(e){var n=e.target.closest&&e.target.closest('#rest .nt');if(!n||route!='notes'||n.classList.contains('ud'))return;ntD={n:n,x:e.clientX,y:e.clientY,dx:0,on:false}},true);
+document.addEventListener('pointermove',function(e){if(!ntD)return;var dx=e.clientX-ntD.x,dy=e.clientY-ntD.y;if(!ntD.on){if(Math.abs(dy)>10){ntD=null;return}if(dx<-12){ntD.on=true;ntD.n.style.transition='none'}}
+  if(ntD&&ntD.on){ntD.dx=Math.min(0,dx);ntD.n.style.transform='translateX('+ntD.dx+'px)';ntD.n.style.opacity=1+ntD.dx/300}},true);
+document.addEventListener('pointerup',function(){if(!ntD)return;var n=ntD.n,go=ntD.on&&ntD.dx<-90;if(ntD.on)ntSw=performance.now();if(go){if(document.activeElement)document.activeElement.blur();ntDel(n)}else{n.style.transition='transform .36s '+EZ+',opacity .3s';n.style.transform='';n.style.opacity='';setTimeout(function(){n.style.transition=''},380)}ntD=null},true);
+/* dec (Ayush): a note opens into a page of its own. the title and the words are written right there (no edit mode), and you can tag people
+   from the room with @ or from the card. a tag is the person: tap it, you're on their page; their page lists your notes on them. */
+function ntGroupName(k){if(k=='mine')return 'your own';if(k=='tonight')return DATA.gathering.host+' · tonight';var r=DATA.rooms.filter(function(x){return x.id==k})[0];return r?r.name+' · '+r.date:''}
+function ntPeople(k){var r=DATA.rooms.filter(function(x){return x.id==k})[0],ids=r?r.people.slice():[];Object.keys(DATA.people).forEach(function(p){if(ids.indexOf(p)<0)ids.push(p)});return ids}
+function ntCur(){var u=ui.note;if(!u)return null;var A=noteArr(u.k);return A&&A[u.i]?A[u.i]:null}
+function ntTag(p){var q=DATA.people[p];return '<a class="tag" data-p="'+p+'" contenteditable="false">'+q.first+' '+q.last+'</a>'}
+function noteView(d,u){var n=ntCur();if(!n){route='notes';return notesView(d,u)}ntLen=ntPlain(n[2]).length;
+  var ppl=ntPeople(u.note.k).slice(0,6);
+  return {route:'note',mark:'← notes',back:'notes',top:404,tab:ui.notesAll?'home':'your rooms',
+    h:'<span class="nte" contenteditable="true" spellcheck="false" autocapitalize="none" autocorrect="off">'+n[1]+'</span>',
+    p:ntGroupName(u.note.k)+' · '+n[0],ln:'',meta:'only you see this · tap the words to write',
+    rest:'<div class="ntb" contenteditable="true" spellcheck="false" autocapitalize="none" data-ph="write more. type @ to tag someone.">'+(n[2]||'')+'</div><div class="tgs" id="tgs"></div>',
+    action:{kind:'sheet',label:'tag someone · let go ↑',html:'',secs:[{k:'ntx',t:'this note',html:'<div class="sh"><em>tag someone from the room</em>'+
+      ppl.map(function(p){var q=DATA.people[p];return '<a href="#" class="row" data-tagp="'+p+'"><span>'+q.first+' '+q.last+'</span><em>'+q.craft+'</em></a>'}).join('')+
+      '<div class="two"><a href="#" class="row-btn" data-ntgo="1">let go of this note</a></div></div>'}]}}}
+var vwN=view;view=function(){if(route=='note')return noteView(DATA,ui);return vwN()};
+function ntSave(){var n=ntCur();if(!n||route!='note')return;var t=document.querySelector('#words .nte'),b=document.querySelector('#rest .ntb');
+  if(t){var tt=t.textContent.trim();if(tt)n[1]=lcStart(tt).replace(/</g,'&lt;')}
+  if(b){var c=b.cloneNode(true),T=[];c.querySelectorAll('.tag').forEach(function(a,i){T.push(a.dataset.p);a.replaceWith('\u0001'+i+'\u0002')});
+    c.querySelectorAll('div,p').forEach(function(x){x.prepend('\n')});c.querySelectorAll('br').forEach(function(x){x.replaceWith('\n')});
+    n[2]=lcStart(c.textContent.replace(/^\n/,'')).replace(/</g,'&lt;').replace(/\u0001(\d+)\u0002/g,function(m,i){return ntTag(T[+i])}).replace(/\n/g,'<br>')}}
+document.addEventListener('focusout',function(e){if(e.target.classList&&(e.target.classList.contains('nte')||e.target.classList.contains('ntb')))ntSave()});
+document.addEventListener('keydown',function(e){if(e.key=='Enter'&&e.target.classList&&e.target.classList.contains('nte')){e.preventDefault();var b=document.querySelector('#rest .ntb');if(b)b.focus()}});
+/* @ to tag: names from the room first, then everyone you've met */
+var tgAt=null;
+document.addEventListener('input',function(e){var b=e.target;if(b.classList&&b.classList.contains('nte'))ntSave();if(!b.classList||!b.classList.contains('ntb'))return;ntSave();ntPic();var S=getSelection(),box=$('tgs');tgAt=null;if(box)box.innerHTML='';
+  if(!S.rangeCount)return;var r=S.getRangeAt(0),nd=r.startContainer;if(nd.nodeType!=3)return;var m=nd.data.slice(0,r.startOffset).match(/@([a-z]*)$/i);if(!m)return;
+  tgAt={nd:nd,a:r.startOffset-m[0].length,b:r.startOffset};var q=m[1].toLowerCase();
+  var L=ntPeople(ui.note.k).filter(function(p){var x=DATA.people[p];return !q||(x.first+' '+x.last).toLowerCase().indexOf(q)>=0}).slice(0,4);
+  if(box)box.innerHTML=L.map(function(p){var x=DATA.people[p];return '<a href="#" data-pick="'+p+'">'+x.first+' '+x.last+'<em>'+x.craft+'</em></a>'}).join('');ntPic();if(box&&L.length){var sc=box.closest('.scroll');if(sc){var br=box.getBoundingClientRect(),cr=$('card').getBoundingClientRect(),over=br.bottom+40-cr.top;if(over>0)sc.scrollBy({top:over,behavior:RM?'auto':'smooth'})}}});
+document.addEventListener('pointerdown',function(e){if(e.target.closest&&e.target.closest('[data-pick]'))e.preventDefault()},true);
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('[data-pick]');if(!a||!tgAt)return;e.preventDefault();e.stopPropagation();
+  var r=document.createRange();r.setStart(tgAt.nd,tgAt.a);r.setEnd(tgAt.nd,tgAt.b);r.deleteContents();var w=document.createElement('span');w.innerHTML=ntTag(a.dataset.pick);var t=w.firstChild,sp=document.createTextNode(' ');
+  r.insertNode(sp);r.insertNode(t);var S=getSelection(),c=document.createRange();c.setStartAfter(sp);c.collapse(true);S.removeAllRanges();S.addRange(c);tgAt=null;$('tgs').innerHTML='';ntSave();ntPic()},true);
+/* tag from the card: added at the end of the words */
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('[data-tagp]');if(!a)return;e.preventDefault();e.stopPropagation();var n=ntCur();if(!n)return;ntSave();
+  n[2]=(n[2]?n[2]+' ':'')+ntTag(a.dataset.tagp)+'&nbsp;';sheetGo(0);setTimeout(function(){var b=document.querySelector('#rest .ntb');if(b){b.innerHTML=n[2];var t=b.querySelector('.tag[data-p="'+a.dataset.tagp+'"]:last-of-type');if(t&&!RM){t.style.transition='none';t.style.opacity=0;t.offsetHeight;t.style.transition='opacity .5s';t.style.opacity=1}}ntPic()},RM?0:420)},true);
+/* a tag is the person */
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('.tag[data-p]');if(!a||route!='note'||busy)return;e.preventDefault();e.stopPropagation();ntSave();if(document.activeElement)document.activeElement.blur();ui.pfrom='note';ui.person=a.dataset.p;go('person')},true);
+/* let go from the open note: back to the list, where the undo waits in the note's place */
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('[data-ntgo]');if(!a)return;e.preventDefault();e.stopPropagation();var u=ui.note,A=noteArr(u.k),keep=A[u.i];
+  A.splice(u.i,1);ui.lastDel={k:u.k,i:u.i,n:keep};ui.note=null;setPass(false);go('notes');udArm(12000)},true);
+var pvN=personView;personView=function(d,u){var v=pvN(d,u);if(u.pfrom=='note'&&ui.note&&v.back!='pulse'){v.mark='← your note';v.back='note'}
+  if(v.action&&v.action.secs&&d.people[u.person]){var q=d.people[u.person],N=[];Object.keys(d.notes).forEach(function(kk){d.notes[kk].forEach(function(x){if(x[1].indexOf(q.first)>=0||(x[2]||'').indexOf('data-p="'+u.person+'"')>=0)N.push([kk,x])})});
+    v.action.secs.forEach(function(s){if(s.k=='notes'&&N.length)s.html=N.map(function(x){return '<div class="row nt"><span>'+x[1][1]+'<i>'+ntGroupName(x[0])+', '+x[1][0]+'</i></span></div>'}).join('')})}
+  return v};
+/* the open note's picture: the same ruled page, one line for the title and one for every few words you write */
+var nlN=3,nlNT=-1,ntLen=0;function ntPic(){var n=ntCur();ntLen=n?ntPlain(n[2]).length:0}
+function ntLines(){return Math.min(6,1+Math.ceil(ntLen/70))}
+SH.note=function(p,t){if(t!==nlNT){nlNT=t;nlN+=(ntLines()-nlN)*.04}var W=Math.round(nlN),L=W+2,y0=300-(L-1)*9,u=p.u;
+  if(u>=.72){var q=SH.quiet(p,t);q[2]*=.5;return q}
+  var s=u/.72,li=Math.min(L-1,Math.floor(s*L)),f=s*L-li,y=y0+li*18+Math.sin(t*.6+p.w*20)*.6+p.g*.6;
+  if(li<W){var hh=Math.abs(Math.sin((li+3)*12.9898)*43758.5453)%1,len=li==0?.42:li==W-1?.5:.62+.3*hh,x=105+f*len*180,wd=Math.sin(f*len*180/7.3+li*2.1)+Math.sin(f*len*180/3.1);
+    return [x,y+p.g2*.8,li==0?(wd>-1.1?.95:.16):(wd>-1.1?.82:.14),false,0,0]}
+  return [105+f*180,y,.2,false,0,0]};
+/* the picture: a page of ruled dust */
+var nlS=3,nlT=-1;
+SH.notes=function(p,t){if(t!==nlT){nlT=t;nlS+=(Math.min(6,Math.max(1,noteCount()))-nlS)*.04}
+  var W=Math.round(nlS),L=W+2,y0=300-(L-1)*9,u=p.u;
+  if(u>=.72){var q=SH.quiet(p,t);q[2]*=.5;return q}
+  var s=u/.72,li=Math.min(L-1,Math.floor(s*L)),f=s*L-li,y=y0+li*18+Math.sin(t*.6+p.w*20)*.6+p.g*.6;
+  if(li<W){var hh=Math.abs(Math.sin((li+1)*12.9898)*43758.5453)%1,len=li==W-1?.5:.62+.3*hh,x=105+f*len*180,wd=Math.sin(f*len*180/7.3+li*2.1)+Math.sin(f*len*180/3.1);
+    return [x,y+p.g2*.8,wd>-1.1?.82:.14,false,0,0]}
+  return [105+f*180,y,.2,false,0,0]};
+var yaN=youAt;youAt=function(k,st){if(k=='note'){var W=Math.round(nlN),L=W+2,y0=300-(L-1)*9;return [105+.5*180+9,y0+(W-1)*18]}if(k=='notes'){var W=Math.round(nlS),L=W+2,y0=300-(L-1)*9;return [105+.5*180+9,y0+(W-1)*18]}return yaN(k,st)};
+if(/[?&]role=free/.test(location.search))DATA.person.role='free';
+if(/[?&]nall=1/.test(location.search))ui.notesAll=true;(function(){var m=location.search.match(/[?&]person=(p-[a-z]+)/);if(m){ui.person=m[1];ui.pfrom='you'}})();(function(){var m=location.search.match(/[?&]note=([a-z0-9]+)(?:\.|%3A|:)(\d+)/);if(m)ui.note={k:m[1],i:+m[2]}})();   // design only: land on your notes / one note   // design only: see the app as a free account
+/* dec (Ayush: "the icons and the highlight are bad design"): the tab icons come from the app's own pictures.
+   home = the chowk (square, four gates, the court inside). pulse = the sphere with its thread down to your dot. you = your mark, rings round your dot.
+   where you aren't, the icon is dust (dots); on the tab you're on, the dust closes into a line. same 26 px box, same 1.6 stroke for all three. */
+function arcP(cx,cy,r,a0,a1){var p=function(a){a=a*Math.PI/180;return (cx+r*Math.cos(a)).toFixed(2)+' '+(cy+r*Math.sin(a)).toFixed(2)};return 'M'+p(a0)+'A'+r+' '+r+' 0 '+((a1-a0)>180?1:0)+' 1 '+p(a1)}
+var TI={home:'<path class="ln" d="M3.5 11.3V3.5H11.3M14.7 3.5H22.5V11.3M22.5 14.7V22.5H14.7M11.3 22.5H3.5V14.7"/><path class="ln in" d="M9.6 9.6H16.4V16.4H9.6Z"/>',
+  pulse:'<circle class="ln" cx="13" cy="10" r="7.2"/><path class="ln" d="M13 17.2V21"/><circle class="pt" cx="13" cy="23.4" r="1.7"/>',
+  you:'<path class="ln" d="'+arcP(13,13,6,200,470)+'"/><path class="ln in" d="'+arcP(13,13,10.4,30,300)+'"/><circle class="pt" cx="13" cy="13" r="2.1"/>',
+  'your rooms':'<path class="ln" d="M5 23V12.5a8 8 0 0 1 16 0V23"/><path class="ln in" d="M9.5 23V13.5a3.5 3.5 0 0 1 7 0V23"/>'};
+/* pulse, take 2 (Ayush: "i don't like the pulse at all"): the sphere of everyone, as on pulse's own screen. the outer line closes on the tab you're on; the meridians stay dust */
+TI.pulse='<circle class="ln" cx="13" cy="13" r="9.6"/><ellipse class="ln in" cx="13" cy="13" rx="4.3" ry="9.6"/><path class="ln in" d="M3.6 13H22.4"/>';
+function tIcon(k){return '<svg class="ti" viewBox="0 0 26 26" aria-hidden="true">'+TI[k]+'</svg>'}
+nav=function(on){var L=['home','pulse','you'];   // one bar for everyone (8 dec)
+  return L.map(function(n){return '<a href="#" data-to="'+n+'"'+(n==on?' aria-current="page"':'')+'>'+tIcon(n)+'<span>'+n+'</span></a>'}).join('')};
+/* stray taps: a tab only changes on a clean tap. a press that moved (you were pulling the card or scrolling) or was held does nothing */
+var tbD=null;document.addEventListener('pointerdown',function(e){tbD=e.target.closest&&e.target.closest('#nav a')?{x:e.clientX,y:e.clientY,t:performance.now(),moved:false}:null},true);
+document.addEventListener('pointermove',function(e){if(tbD&&Math.hypot(e.clientX-tbD.x,e.clientY-tbD.y)>8)tbD.moved=true},true);
+document.addEventListener('click',function(e){if(!e.target.closest||!e.target.closest('#nav a'))return;if(!tbD||tbD.moved||performance.now()-tbD.t>600){e.preventDefault();e.stopImmediatePropagation()}tbD=null},true);
+/* keep (dec, Ayush): a few people you met that you want to remember. not friends, not a follow: a note to yourself on why
+   ("liked Jatin's take on styling, will talk someday"). only you see it. a kept person is first when pulse finds people, and
+   pulse tells you when you'll be in the same room. keep replaces "we connected": one private way to hold on to someone, not two. */
+DATA.kept=DATA.kept||{'p-ms':{note:'her indigo work. ask about the dyers in bagru.',when:'jul 2026'},'p-ka':{note:'the kiln photos. his series on hands, maybe a shoot at the studio.',when:'aug 2026'}};
+Object.keys(DATA.kept).forEach(function(id){if(DATA.connections.indexOf(id)<0)DATA.connections.push(id)});
+function keptIds(){return Object.keys(DATA.kept)}
+var pvK=personView;personView=function(d,u){var v=pvK(d,u),q=d.people[u.person];if(!q||!v.action||!v.action.secs)return v;var k=d.kept[u.person];
+  v.action.secs=v.action.secs.filter(function(s){return s.k!='conn'});
+  v.action.secs.unshift(k?{k:'keep',t:'kept',html:'<div class="sh"><em>since '+k.when+'. only you see this.</em><textarea class="nn" id="kp-in" autocapitalize="none" placeholder="why you want to remember '+q.first+'">'+k.note+'</textarea><div class="two"><a href="#" class="row-btn" data-keep="1">keep the note</a><a href="#" class="row-btn" data-unkeep="1">let go</a></div></div>'}
+    :{k:'keep',t:'keep '+q.first,html:'<div class="sh"><b>keep '+q.first+'.</b><em>not a friend request. a note to yourself on why, so you remember. only you see it, and pulse tells you when you\'ll be in the same room.</em><textarea class="nn" id="kp-in" autocapitalize="none" placeholder="liked '+(q.first=='Dev'?'his':'their')+' take on ... will talk someday."></textarea><div class="two"><a href="#" class="row-btn" data-keep="1">keep '+q.first+'</a></div></div>'});
+  v.action.label=(k?'kept':'keep')+' · rooms together · notes ↑';
+  v.p=q.craft+', '+q.city+'<br>'+(k?'<span class="kn">kept: '+k.note+'</span>':v.p.split('<br>').slice(1).join('<br>'));
+  return v};
+var ysK=youSecs;youSecs=function(d){var S=ysK(d),K=keptIds();
+  S.forEach(function(s){if(s.k=='people')s.html=s.html.replace(/data-p="([^"]+)"><span>([^<]*)<\/span><em>([^<]*)<\/em>/g,function(m,id,n,c){return 'data-p="'+id+'"><span>'+n+'</span><em>'+(d.kept[id]?'kept':c)+'</em>'})});
+  if(K.length)S.splice(1,0,{k:'kept',t:'kept',html:K.map(function(id){var q=d.people[id];return '<a href="#" class="row" data-p="'+id+'"><span>'+q.first+' '+q.last+'<i>'+d.kept[id].note+'</i></span></a>'}).join('')});
+  return S};
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('[data-keep],[data-unkeep]');if(!a)return;e.preventDefault();e.stopPropagation();var id=ui.person;if(!DATA.people[id])return;
+  if(a.dataset.unkeep){delete DATA.kept[id];DATA.connections=DATA.connections.filter(function(x){return x!=id})}
+  else{var t=lcStart((($('kp-in')||{}).value||'').trim()).replace(/</g,'&lt;');DATA.kept[id]={note:t||'met at '+(roomsList(DATA).filter(function(r){return r.people.indexOf(id)>=0}).pop()||{name:'a gathering'}).name+'.',when:(DATA.kept[id]||{}).when||'dec 2026'};if(DATA.connections.indexOf(id)<0)DATA.connections.push(id)}
+  setPass(false);setTimeout(swap,RM?0:420)},true);
+/* pulse: kept people first; and when someone you kept is coming to your gathering, pulse says so (orange: it's for you) */
+/* port: POST /api/pulse/ask ranks people you kept first (the sample directory has no one you've met) */
+var plK=pulseView;pulseView=function(d,u){var v=plK(d,u),me=d.entry&&(d.entry.state=='coming'||d.entry.state=='paid');
+  if(me&&v.pageAsk){var K=d.going.filter(function(id){return d.kept[id]});if(K.length){var q=d.people[K[0]];
+    v.metaHTML=true;var met=roomsList(d).filter(function(r){return r.people.indexOf(K[0])>=0}).pop();
+    v.meta='<span class="bead"></span>'+q.first+(met?', who you met at '+met.name+',':'')+' is coming<br>to '+d.gathering.name+' on '+d.gathering.date.split(' ').slice(0,3).join(' ')+'.'}}
+  return v};
+function lcNames(){var N={};Object.keys(DATA.people).forEach(function(k){N[DATA.people[k].first]=1;N[DATA.people[k].last]=1});if(DATA.person){N[DATA.person.first]=1;N[DATA.person.last]=1}return N}
+function lcStart(t,first){var N=lcNames();return (t||'').replace(first===false?/([.!?]\s+)([A-Z])([a-z]*)/g:/(^\s*|[.!?]\s+|\n\s*)([A-Z])([a-z]*)/g,function(m,p,c,r){return N[c+r]?m:p+c.toLowerCase()+r})}
+(function(){function off(el){if(el.querySelectorAll)[].forEach.call(el.querySelectorAll('input,textarea,[contenteditable="true"]'),function(x){if(x.getAttribute('autocapitalize')!='none')x.setAttribute('autocapitalize','none')})}
+  off(document);new MutationObserver(function(M){M.forEach(function(m){[].forEach.call(m.addedNodes,function(n){if(n.nodeType==1){off(n);if(n.matches&&n.matches('input,textarea,[contenteditable="true"]'))n.setAttribute('autocapitalize','none')}})})}).observe(document.body,{childList:true,subtree:true})})();
+window.OCONE={handoff:handoff,state:function(){return {route:route,opening:OPENING}}};
+})();
+</script>
+
+</body>
+</html>

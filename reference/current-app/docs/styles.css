@@ -1,0 +1,273 @@
+/* Orange Chowk OS: shared styles. Tokens first; every page links this file. Values live here and only here (see DESIGN.md for what they mean).
+   Rules in this file were extracted from pages where they appeared identically in 3 or more; page-specific CSS stays in the page. */
+
+/* ---- tokens and base ---- */
+:root{--card-grad:linear-gradient(180deg,#E8410F 0px,#B92C08 90px,#4A1407 230px,#1C0B07 420px,#120806 100%);--card-red:#B92C08;--accent-glow:0 0 6px rgba(255,110,40,0.95)}
+/* ash: the orange card with its light off (quiet today; chosen 14 Oct). warm grey drawn from cream, same stops as --card-grad. */
+:root{--card-ash:linear-gradient(180deg,#4A433E 0px,#2E2926 90px,#1A1715 230px,#0F0E0D 420px,#0B0A09 100%);--card-ash-edge:inset 0 1px 0 rgba(255,240,230,0.28)}
+:root{--bg:#000; --cream:#FFF6EE; --text:#F4EEE8; --accent:#FF5A1F; --sec:rgba(244,238,232,0.56); --faint:rgba(244,238,232,0.32); --line:rgba(255,240,230,0.1); --ui:Outfit,-apple-system,"Segoe UI",sans-serif; --mono:"Geist Mono",ui-monospace,Menlo,monospace; color-scheme:dark;}
+/* motion tokens, same values as OCMotion (oc-controls.js), so CSS transitions follow the grammar too (17 Oct) */
+:root{--ease:cubic-bezier(.32,.72,0,1);--arc:cubic-bezier(.45,.05,.25,1);--t-quick:220ms;--t-move:540ms;--t-travel:900ms;--t-settle:380ms;--t-grow:620ms}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:var(--ui);overflow:hidden}
+button{font-family:inherit;color:inherit}
+.mono{font-family:var(--mono);font-size:10px;letter-spacing:0.04em}
+
+/* ---- stage: device switcher, phone/iPad/desktop frame, dot field ---- */
+#switch{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:0;right:0;display:flex;justify-content:center;gap:4px;z-index:50}
+#switch button{all:unset;cursor:pointer;font-size:13px;padding:8px 14px;border-radius:18px;color:var(--sec)}
+#switch button[aria-pressed="true"]{background:rgba(255,240,230,0.1);color:var(--cream)}
+#switch button:focus-visible{outline:1px solid rgba(255,240,230,0.4)}
+#wrap{position:absolute;inset:52px 16px 12px;display:flex;align-items:center;justify-content:center}
+#stage{flex-shrink:0;transform-origin:center center}
+.app{position:relative;overflow:hidden;background-color:#000;background-image:radial-gradient(circle,rgba(244,238,232,0.11) 0.7px,transparent 1.1px);box-shadow:0 0 0 1px rgba(244,238,232,0.08);user-select:none}
+
+/* ---- shared components: orange card, sheet, nav, head, capture ---- */
+.head{position:absolute;z-index:3}
+.head h1{margin:0;font-weight:400;letter-spacing:-0.01em;color:var(--cream);text-wrap:balance;font-variant-numeric:tabular-nums}
+.head .sub{margin-top:8px;color:var(--faint)}
+.nav{position:absolute;display:flex;gap:26px;align-items:center;z-index:3}
+.nav a{text-decoration:none;font-size:15px;color:var(--sec);min-height:44px;display:flex;align-items:center;gap:6px}
+.nav a.on{color:var(--cream)}
+.nav a.on i{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.capture{all:unset;cursor:pointer;position:absolute;width:44px;height:44px;border-radius:50%;background:var(--cream);display:flex;align-items:center;justify-content:center;z-index:3}
+.findbtn{all:unset;cursor:pointer;position:absolute;z-index:3;font-family:var(--mono);font-size:11px;letter-spacing:0.04em;color:var(--sec);min-height:32px;display:flex;align-items:center}
+.head input{all:unset;display:none;width:100%;font-weight:400;letter-spacing:-0.01em;color:var(--cream);caret-color:var(--accent)}
+.head input::placeholder{color:rgba(244,238,232,0.32)}
+.head.finding h1{display:none}
+.head.finding input{display:block}
+.backdrop{position:absolute;inset:0;background:rgba(0,0,0,0.55);opacity:0;pointer-events:none;transition:opacity .5s;z-index:4;border:0;padding:0}
+.sum{position:absolute;left:0;right:0;top:0;transition:opacity .25s}
+.sumrow{display:grid;grid-template-columns:1fr 1.6fr 1fr;align-items:start}
+.sumrow button{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-height:44px}
+.sumrow .n{font-size:24px;color:var(--cream);font-variant-numeric:tabular-nums}
+.sumrow .l{font-size:11px;color:rgba(255,240,230,0.7)}
+.sumrow .mid{align-items:center;text-align:center;gap:8px}
+.sumrow .mid .a{font-size:15px;line-height:1.3;color:var(--cream)}
+.sumrow .end{align-items:flex-end;text-align:right}
+.cardnav{position:absolute;display:flex;justify-content:space-between;align-items:center}
+.cardnav a,.cardnav button{min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center}
+.sheet{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .35s;display:flex;flex-direction:column;box-sizing:border-box}
+.grab{all:unset;cursor:pointer;position:absolute;left:50%;top:6px;transform:translateX(-50%);width:80px;height:30px;display:flex;align-items:center;justify-content:center}
+.grab span{width:38px;height:5px;border-radius:3px;background:rgba(255,246,238,0.5)}
+.sheet .kk{color:rgba(255,240,230,0.78)}
+.sheet h3{margin:10px 0 0;font-weight:400;color:var(--cream);letter-spacing:-0.01em}
+.sheet .body{display:flex;flex-direction:column;flex:1;min-height:0;overflow-y:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:rgba(255,240,230,0.16) transparent}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@keyframes lift{from{opacity:0;transform:translateY(8px)}}
+
+/* ---- controls: hollow pill, slide to send ---- */
+.calm{all:unset;box-sizing:border-box;cursor:pointer;position:relative;overflow:hidden;align-self:flex-start;height:40px;padding:0 20px;border-radius:20px;background:transparent;box-shadow:inset 0 0 0 1px rgba(255,240,230,0.32);color:#FFF6EE;font-family:inherit;font-size:15px;font-weight:500;letter-spacing:-0.005em;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;white-space:nowrap;-webkit-tap-highlight-color:transparent;transition:background-color .18s,color .18s,box-shadow .18s,width .38s cubic-bezier(.3,.8,.3,1),padding .38s cubic-bezier(.3,.8,.3,1)}
+.calm:hover{box-shadow:inset 0 0 0 1px rgba(255,240,230,0.62)}
+.calm:active,.calm.busy,.calm.oc-done{background:#FFF6EE;color:#B92C08;box-shadow:inset 0 0 0 1px #FFF6EE}
+.calm:focus-visible{outline:1px solid rgba(255,240,230,0.6);outline-offset:3px}
+.calm .oc-l{transition:opacity .15s}
+.calm.busy,.calm.oc-done{padding:0}
+.calm.busy .oc-l,.calm.oc-done .oc-l{opacity:0}
+.calm .oc-spin,.calm .oc-ok{position:absolute;left:50%;top:50%;margin:-11px 0 0 -11px;opacity:0;pointer-events:none}
+.calm.busy .oc-spin{opacity:1;animation:oc-spin .8s linear infinite}
+.calm.oc-done .oc-ok{opacity:1}
+.calm-quiet{all:unset;cursor:pointer;align-self:flex-start;min-height:40px;padding:0 6px;color:rgba(255,240,230,0.62);font-family:inherit;font-size:15px;display:inline-flex;align-items:center}
+.calm-quiet:hover{color:#FFF6EE}
+.calm,.oc-slide,.oc-slide *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.oc-row{display:flex;align-items:center;gap:16px;flex-shrink:0}
+.oc-slide{position:relative;flex:0 1 auto;width:300px;max-width:100%;min-width:200px;height:48px;border-radius:24px;box-shadow:inset 0 0 0 1px rgba(255,240,230,0.32);touch-action:none;overflow:hidden}
+.oc-slide .oc-trail{position:absolute;left:0;top:0;bottom:0;width:48px;border-radius:24px;background:#FF5A1F;opacity:0;transition:opacity .2s}
+.oc-slide .oc-lbl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 16px 0 50px;font-size:14px;font-weight:500;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box; background:linear-gradient(90deg,rgba(255,240,230,0.5) 0%,#FFF6EE 45%,rgba(255,240,230,0.5) 60%) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:oc-shine 2.6s linear infinite}
+.oc-slide .oc-knob{all:unset;box-sizing:border-box;position:absolute;left:4px;top:4px;width:40px;height:40px;border-radius:50%;background:#FFF6EE;display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;z-index:2}
+.oc-slide .oc-knob:focus-visible{outline:1px solid rgba(255,240,230,0.7);outline-offset:3px}
+.oc-slide.oc-back .oc-knob,.oc-slide.oc-back .oc-trail{transition:transform .45s cubic-bezier(.2,.9,.3,1.2),width .45s cubic-bezier(.2,.9,.3,1.2),opacity .2s}
+.oc-slide .oc-knob svg{position:absolute}
+.oc-slide .oc-spin,.oc-slide .oc-ok{opacity:0}
+.oc-slide.busy .oc-arr,.oc-slide.oc-done .oc-arr{opacity:0}
+.oc-slide.busy .oc-spin{opacity:1;animation:oc-spin .8s linear infinite}
+.oc-slide.oc-done .oc-ok{opacity:1}
+.oc-ok path{stroke-dasharray:20;stroke-dashoffset:20}
+.oc-done .oc-ok path{stroke-dashoffset:0;transition:stroke-dashoffset .4s cubic-bezier(.2,.8,.2,1) .05s}
+.oc-slide.busy .oc-lbl,.oc-slide.oc-done .oc-lbl{animation:none;-webkit-text-fill-color:#FFF6EE;background:none;padding:0 52px 0 16px}
+.oc-slide.busy .oc-trail,.oc-slide.oc-done .oc-trail{width:100%!important;opacity:1!important}
+.oc-undo{display:none}
+.oc-undo.on{display:inline-flex;animation:oc-in .3s ease both}
+@keyframes oc-in{from{opacity:0}}
+@keyframes oc-shine{from{background-position:100% 0}to{background-position:-100% 0}}
+@keyframes oc-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.calm,.oc-slide .oc-knob,.oc-slide .oc-trail{transition:none!important}.oc-slide .oc-lbl{animation:none}}
+.calm{all:unset;box-sizing:border-box;cursor:pointer;position:relative;overflow:hidden;align-self:center;height:40px;padding:0 20px;border-radius:20px;background:transparent;box-shadow:inset 0 0 0 1px rgba(255,240,230,0.32);color:#FFF6EE;font-family:inherit;font-size:15px;font-weight:500;letter-spacing:-0.005em;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;white-space:nowrap;-webkit-tap-highlight-color:transparent;transition:background-color .18s,color .18s,box-shadow .18s,width .38s cubic-bezier(.3,.8,.3,1),padding .38s cubic-bezier(.3,.8,.3,1)}
+.calm-quiet{all:unset;cursor:pointer;align-self:center;min-height:40px;padding:0 6px;color:rgba(255,240,230,0.62);font-family:inherit;font-size:15px;display:inline-flex;align-items:center}
+
+/* send on desktop / iPad with a mouse (DESIGN §7): hollow send → vermilion confirm. .oc-send in oc-controls.js; was page CSS in review and wrap-up */
+.confirm{all:unset;box-sizing:border-box;cursor:pointer;height:40px;padding:0 20px;border-radius:20px;background:var(--accent);color:var(--cream);font-size:15px;font-weight:500;display:inline-flex;align-items:center;white-space:nowrap}
+.confirm:focus-visible{outline:1px solid rgba(255,240,230,0.7);outline-offset:3px}
+.oc-send{display:flex;align-items:center;gap:12px;min-height:48px}
+.oc-send .calm-quiet{white-space:nowrap}
+.oc-send.asking .confirm{animation:oc-in var(--t-quick) var(--ease) both}
+.oc-send .oc-sent{font-size:15px;color:var(--cream);display:inline-flex;align-items:center;gap:8px}
+.oc-send .oc-sent:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:var(--accent-glow)}
+/* ---- the card (canonical look; pages add their own position and size). colour comes from the card rule at the end of this file ---- */
+.oc-card{position:relative;border-radius:46px;background:var(--card-grad);box-shadow:inset 0 1px 0 rgba(255,214,190,0.5);overflow:hidden}
+/* ---- dots ---- */
+.oc-dot{display:inline-block;width:3.2px;height:3.2px;border-radius:50%;background:var(--cream)}
+.oc-dot.acc{background:var(--accent);box-shadow:var(--accent-glow)}
+.oc-dot.ring{background:none;box-shadow:inset 0 0 0 1px rgba(255,240,230,0.55)}
+
+/* ---- the card · default since 14 Oct: the NBNW glow card ----
+   black inside, vermilion glowing in from the edges; strong glow when closed, softer once it grows open.
+   the orange gradient is kept as the second card while we decide: put data-card="orange" on <html>,
+   or open any page with ?card=orange (remembered on that device; ?card=glow switches back; oc-controls.js reads it).
+   every page draws its card from --card-grad, so this one switch covers all of them. ash (quiet today) is untouched. */
+:root{--card-orange:linear-gradient(180deg,#E8410F 0px,#B92C08 90px,#4A1407 230px,#1C0B07 420px,#120806 100%);
+  --card-glow:inset 0 1px 0 rgba(255,214,190,0.4),inset 0 0 0 1px rgba(255,120,60,0.2),inset 0 0 64px 6px rgba(232,65,15,0.42),inset 0 0 150px 18px rgba(185,44,8,0.2);
+  --card-glow-open:inset 0 1px 0 rgba(255,214,190,0.22),inset 0 0 0 1px rgba(255,120,60,0.1),inset 0 0 26px 1px rgba(232,65,15,0.26),inset 0 0 70px 4px rgba(185,44,8,0.08)}
+html:not([data-card="orange"]){--card-grad:#000}
+html:not([data-card="orange"]) .oc-card,
+html:not([data-card="orange"]) .card:not(:has(> .lay)){box-shadow:var(--card-glow)!important}
+html:not([data-card="orange"]) .card.open:not(:has(> .lay)),
+html:not([data-card="orange"]) .card:not(:has(> .lay)):has(> .sheet[style*="opacity: 1"]){box-shadow:var(--card-glow-open)!important}
+html:not([data-card="orange"]) .card .lay.warm{box-shadow:var(--card-glow)}
+html[data-card="orange"]{--card-grad:var(--card-orange)}
+
+/* ---- talk: the conversation every object carries (17 Oct; ARCHITECTURE.md §4, DESIGN.md §7). OCTalk in oc-controls.js ---- */
+.talk{position:absolute;display:flex;flex-direction:column;text-align:left}
+.talk .tc{align-items:flex-start}
+.talk .tl{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:18px;padding:4px 0 12px;-webkit-mask-image:linear-gradient(180deg,transparent,black 14px,black calc(100% - 14px),transparent);mask-image:linear-gradient(180deg,transparent,black 14px,black calc(100% - 14px),transparent)}
+.talk .tl::-webkit-scrollbar{display:none}
+.tc{display:flex;flex-direction:column;gap:4px;position:relative;outline:none}
+.tc .tn{font-size:12px;color:rgba(255,240,230,0.5);display:flex;align-items:center;gap:6px}
+.tc .tn .ed{color:var(--faint)}
+.tc .x{font-size:16px;line-height:1.45;color:rgba(255,246,238,0.88);word-break:break-word;border-radius:6px}
+.tc.me>.x{color:var(--cream)}
+.tc .x[contenteditable="true"]{outline:none;box-shadow:inset 0 -1px 0 rgba(255,240,230,0.45);cursor:text}
+.tc .rx{display:flex;gap:10px;font-family:var(--mono);font-size:10px;letter-spacing:0.04em;color:var(--sec)}
+.tc .rx span.mine{color:var(--cream)}
+.tc .ac{display:flex;gap:14px;height:0;overflow:hidden;opacity:0;transition:opacity .2s}
+.tc:hover>.ac,.tc:focus-within>.ac,.tc.open>.ac{height:auto;opacity:1;padding-top:2px}
+.tc .ac button{all:unset;cursor:pointer;font-size:12px;color:var(--sec);min-height:28px;display:flex;align-items:center}
+.tc .ac button:hover{color:var(--cream)}
+.tc .ac button.on{color:var(--cream)}
+.tre{margin-left:16px;padding-left:14px;box-shadow:inset 1px 0 0 var(--line);display:flex;flex-direction:column;gap:14px}
+.tc.gone{flex-direction:row;align-items:center;gap:12px}
+.tc.gone .x{font-size:13px;color:var(--faint)}
+.tc .cap,.tbar .cap{display:inline-block;padding:0 8px 1px;margin:0 1px;border-radius:11px;background:rgba(255,240,230,0.12);color:var(--cream);font-size:14px;line-height:1.4;white-space:nowrap}
+.tc .cap.place,.tbar .cap.place{background:rgba(255,90,31,0.18)}
+.treply{font-size:12px;color:var(--sec);display:none;align-items:center;gap:8px;padding:0 4px 8px}
+.treply.on{display:flex}
+.treply button{all:unset;cursor:pointer;color:var(--faint)}
+.tbar{position:relative;display:flex;align-items:flex-end;gap:8px;min-height:50px;border-radius:25px;box-shadow:inset 0 0 0 1px rgba(255,240,230,0.22);padding:5px 5px 5px 18px;box-sizing:border-box;background:rgba(0,0,0,0.4)}
+.tbar:focus-within{box-shadow:inset 0 0 0 1px rgba(255,240,230,0.45)}
+.tbar .tw{flex:1;min-width:0;min-height:22px;max-height:96px;overflow-y:auto;padding:9px 0;font:400 16px/1.4 var(--ui);color:var(--cream);outline:none;white-space:pre-wrap;word-break:break-word;cursor:text}
+.tbar .tw:empty:before{content:attr(data-ph);color:var(--faint)}
+.tbar .go{all:unset;cursor:pointer;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,240,230,0.1);transition:background .3s;flex-shrink:0}
+.tbar .go.on{background:var(--cream)}
+.tbar .go svg path{stroke:rgba(255,246,238,0.6)}
+.tbar .go.on svg path{stroke:#B92C08}
+.tsug{position:absolute;left:0;right:0;bottom:calc(100% + 6px);display:none;flex-direction:column;border-radius:16px;box-shadow:inset 0 0 0 1px rgba(255,240,230,0.16);padding:4px 0;background:rgba(0,0,0,0.88);z-index:2}
+.tsug.on{display:flex}
+.tsug button{all:unset;cursor:pointer;display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:9px 14px;font-size:15px;color:rgba(255,246,238,0.86)}
+.tsug button small{font-size:11px;color:var(--faint)}
+.tsug button[aria-selected="true"],.tsug button:hover{background:rgba(255,240,230,0.08);color:var(--cream)}
+.tsug .k{font-family:var(--mono);font-size:10px;letter-spacing:0.04em;color:var(--faint);padding:6px 14px 2px}
+.towner{all:unset;cursor:pointer;font-size:13px;color:var(--sec);min-height:32px;display:inline-flex;align-items:center;gap:6px}
+.towner b{font-weight:400;color:var(--cream)}
+.towner:after{content:"›";color:var(--faint)}
+.tpick{display:flex;flex-wrap:wrap;gap:6px 14px;padding:6px 0}
+.tpick button{all:unset;cursor:pointer;font-size:13px;color:var(--sec);min-height:30px}
+.tpick button[aria-pressed="true"]{color:var(--cream)}
+.tpick button[aria-pressed="true"]:before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--accent);margin-right:6px;vertical-align:middle}
+@media (prefers-reduced-motion:reduce){.tc .ac{transition:none}}
+.wdot{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--accent);box-shadow:var(--accent-glow);flex-shrink:0;transition:background 1.2s,box-shadow 1.2s}
+.wdot.read{background:rgba(255,240,230,0.4);box-shadow:none}
+.fly{position:absolute;left:0;top:0;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:var(--accent);box-shadow:var(--accent-glow);z-index:9;pointer-events:none}
+/* ---- voice notes in talk (18 Oct): a note is a row of dot columns; they light vermilion as it plays. hold the send arrow to speak ---- */
+.tc .tv{display:inline-flex;align-items:center;gap:12px;min-height:36px}
+.vp{all:unset;cursor:pointer;width:34px;height:34px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,240,230,0.32);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.vp i{width:8px;height:8px;border-radius:50%;background:var(--cream);transition:background var(--t-quick),box-shadow var(--t-quick)}
+.vp.on i{background:var(--accent);box-shadow:var(--accent-glow)}
+.vp:focus-visible{outline:1px solid rgba(255,240,230,0.6);outline-offset:3px}
+.vw{display:inline-flex;align-items:center;gap:3px;height:22px}
+.vw i{width:3px;flex-shrink:0;background:radial-gradient(circle,rgba(255,246,238,0.6) 1.2px,transparent 1.6px) 0 0/3px 5px repeat-y}
+.vw i.on{background-image:radial-gradient(circle,var(--accent) 1.3px,transparent 1.7px)}
+.vd{font-family:var(--mono);font-size:10px;letter-spacing:0.04em;color:var(--sec);font-variant-numeric:tabular-nums}
+.tc .vs{font-size:14px;line-height:1.4;color:var(--sec)}
+.tbar .gv{display:none;align-items:center;gap:3px}
+.tbar .gv i{width:3px;background:radial-gradient(circle,rgba(255,246,238,0.7) 1.2px,transparent 1.6px) 0 0/3px 5px repeat-y}
+.tbar .gv i:nth-child(1),.tbar .gv i:nth-child(3){height:10px}
+.tbar .gv i:nth-child(2){height:15px}
+.tbar .go:not(.on) svg{display:none}
+.tbar .go:not(.on) .gv{display:flex}
+.trec{position:absolute;left:18px;right:56px;top:0;bottom:0;display:none;align-items:center;gap:12px;overflow:hidden;transition:opacity var(--t-quick)}
+.tbar.rec{box-shadow:inset 0 0 0 1px rgba(255,90,31,0.45)}
+.tbar.rec .trec{display:flex}
+.tbar.rec .tw{visibility:hidden}
+.tbar.cancel .trec{opacity:.35}
+.trec .rdot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:var(--accent-glow);flex-shrink:0;animation:vbreathe 1.6s ease-in-out infinite}
+.trec .vw{flex:1;min-width:0;justify-content:flex-end;overflow:hidden}
+.trec .vw i:last-child{background-image:radial-gradient(circle,var(--accent) 1.3px,transparent 1.7px)}
+.trec .vc{font-size:12px;color:var(--faint);white-space:nowrap}
+@keyframes vbreathe{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.trec .rdot{animation:none}}
+
+/* ---- shared parts (18 Oct), the element sheet in components.html; positions in LAYOUT.md. additive: pages keep their own copies until they adopt these ---- */
+/* the way back: plain text 15, secondary, at the head's top (register B). always lands where you came from (?back=) */
+.oc-way{all:unset;cursor:pointer;font-size:15px;color:var(--sec);min-height:44px;display:inline-flex;align-items:center;gap:6px;text-decoration:none;transition:color var(--t-quick) var(--ease)}
+.oc-way:hover{color:var(--cream)}
+.oc-way:focus-visible{outline:1px solid rgba(255,240,230,0.6);outline-offset:3px}
+/* the field: what a person types is vermilion on a white underline (the landing's register); label in mono above */
+.oc-fld{display:flex;flex-direction:column;gap:6px}
+.oc-fld .lb{font-family:var(--mono);font-size:10px;letter-spacing:0.04em;color:var(--faint)}
+.oc-fld input,.oc-fld textarea{all:unset;box-sizing:border-box;width:100%;font:300 21px/1.3 var(--ui);color:var(--accent);caret-color:var(--accent);border-bottom:1px solid rgba(255,246,238,0.3);padding-bottom:7px;transition:border-color var(--t-quick)}
+.oc-fld input:focus,.oc-fld textarea:focus{border-bottom-color:rgba(255,246,238,0.7)}
+.oc-fld input::placeholder,.oc-fld textarea::placeholder{color:rgba(255,240,230,0.22)}
+.oc-fld input[readonly]{border-bottom-style:dashed;opacity:.6}
+/* the sentence form: a sentence with blanks in it ("add Name, who is a guest."); blanks are fields inline */
+.oc-say{font-size:22px;font-weight:300;line-height:1.7;color:var(--cream)}
+.oc-say input{all:unset;box-sizing:border-box;font:300 22px/1.3 var(--ui);color:var(--accent);caret-color:var(--accent);border-bottom:1px solid rgba(255,246,238,0.35);padding:0 2px 2px;min-width:90px;width:6.5em;max-width:100%;field-sizing:content;vertical-align:baseline}
+.oc-say input::placeholder{color:rgba(255,240,230,0.22)}
+.oc-say input:focus{border-bottom-color:rgba(255,246,238,0.7)}
+/* add another: a plain line with a vermilion plus, never a button */
+.oc-add{all:unset;cursor:pointer;font-size:15px;color:var(--cream);min-height:40px;display:inline-flex;align-items:center;gap:8px}
+.oc-add:before{content:"+";color:var(--accent);font-size:18px}
+/* a small faint line under a field or list (hints, "sample") and a plain error: lowercase sentence in cream, never red */
+.oc-note{font-size:13px;line-height:1.45;color:var(--faint)}
+.oc-err{font-size:13px;line-height:1.45;color:var(--cream);min-height:18px}
+/* hop: plain ← → between items, 44px, looping, keyboard too. pages place it */
+.oc-hop{all:unset;cursor:pointer;font-size:15px;color:rgba(244,238,232,0.62);min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;transition:color var(--t-quick),opacity var(--t-quick)}
+.oc-hop:hover{color:var(--cream)}
+.oc-hop:focus-visible{outline:1px solid rgba(255,240,230,0.6);outline-offset:2px}
+.oc-hop[disabled]{opacity:0;pointer-events:none}
+
+/* ---- quick add (18 Oct, Ayush): the cream + opens a small add sheet over the screen you are on (OCQuick in oc-controls.js). additive; every value is an existing token or the pulse composer's ---- */
+.oc-quick-bd{all:unset;position:absolute;inset:0;background:rgba(0,0,0,0.55);z-index:6;cursor:default}
+.oc-quick{position:absolute;z-index:8;box-sizing:border-box;border-radius:46px;background:var(--card-grad);box-shadow:var(--card-glow-open);overflow:hidden;display:flex;flex-direction:column;padding:44px 26px 28px;text-align:left;-webkit-user-select:none;user-select:none}
+.oc-quick.wide{padding:44px 28px 28px}
+.oc-quick .kk{color:rgba(255,240,230,0.78)}
+.oc-quick-close{all:unset;cursor:pointer;position:absolute;right:28px;top:20px;min-height:32px;display:flex;align-items:center;font-size:13px;color:var(--sec)}
+.oc-quick-close:hover{color:var(--cream)}
+.oc-quick-close:focus-visible,.oc-quick-x:focus-visible{outline:1px solid rgba(255,240,230,0.6);outline-offset:3px}
+.oc-quick-ctx{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin-top:10px;min-height:32px;font-size:13px;color:var(--faint)}
+.oc-quick .cap{position:static;z-index:auto;text-align:inherit;pointer-events:auto;letter-spacing:inherit;display:inline-block;padding:1px 9px 2px;margin:0 1px;border-radius:12px;background:rgba(255,240,230,0.12);color:var(--cream);font-size:15px;line-height:1.35;white-space:nowrap}
+.oc-quick .cap.place{background:rgba(255,90,31,0.18)}
+.oc-quick-x{all:unset;cursor:pointer;font-size:13px;color:var(--sec);min-height:32px;display:inline-flex;align-items:center}
+.oc-quick-x:hover{color:var(--cream)}
+.oc-quick-fw{position:relative;margin-top:10px}
+.oc-quick-w{display:block;box-sizing:border-box;width:100%;min-height:92px;padding:14px 16px;border-radius:18px;box-shadow:inset 0 0 0 1px rgba(255,240,230,0.2);font:400 17px/1.45 var(--ui);color:var(--cream);white-space:pre-wrap;word-break:break-word;cursor:text;outline:none;-webkit-user-select:text;user-select:text;caret-color:var(--accent)}
+.oc-quick-w:empty:before{content:attr(data-ph);color:var(--faint)}
+.oc-quick-w:focus{box-shadow:inset 0 0 0 1px rgba(255,240,230,0.45)}
+.oc-quick-w[contenteditable="false"]{opacity:.6}
+.oc-quick .oc-quick-w .cap{animation:oc-quick-capin .42s cubic-bezier(.3,1.4,.5,1) both}
+@keyframes oc-quick-capin{from{opacity:0;transform:scale(.8)}}
+.oc-quick-sug{display:none;position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:3;flex-direction:column;padding:4px 0;border-radius:16px;box-shadow:inset 0 0 0 1px rgba(255,240,230,0.16);background:var(--bg)}
+.oc-quick-sug.on{display:flex}
+.oc-quick-sug button{all:unset;cursor:pointer;display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:9px 14px;font-size:15px;color:rgba(255,246,238,0.86)}
+.oc-quick-sug button small{font-size:11px;color:var(--faint)}
+.oc-quick-sug button[aria-selected="true"],.oc-quick-sug button:hover{background:rgba(255,240,230,0.08);color:var(--cream)}
+.oc-quick-goes{font-size:12px;color:rgba(255,240,230,0.6);margin-top:8px;min-height:18px}
+.oc-quick .tpick{margin-top:2px;transition:opacity var(--t-settle) var(--ease)}
+.oc-quick .tpick.off{opacity:.28;pointer-events:none}
+.oc-quick .oc-row{margin-top:auto;padding-top:14px}
+.oc-quick .oc-row[inert]{opacity:.4}
+.oc-quick .oc-undo:not(.on){display:none}
+.oc-quick .oc-note{margin-top:10px}
+/* the undo line after a send: plain text at the top centre of the stage, 10 s, then gone */
+.oc-quick-undo{position:absolute;left:0;right:0;z-index:8;display:flex;justify-content:center;align-items:center;gap:12px;font-size:13px;color:var(--sec);pointer-events:none}
+.oc-quick-undo button{all:unset;cursor:pointer;pointer-events:auto;color:var(--cream);min-height:32px;display:inline-flex;align-items:center}
+.oc-quick-undo button:focus-visible{outline:1px solid rgba(255,240,230,0.6);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){.oc-quick .oc-quick-w .cap{animation:none}.oc-quick .tpick{transition:none}}

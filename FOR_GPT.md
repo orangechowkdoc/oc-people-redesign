@@ -2,7 +2,7 @@
 
 You can read this repo, but you can't push to it. Ayush uploads your zip to GitHub **as it is, without unzipping it**, and Claude sorts it into the repo at the start of its next session. So every time you make or change something, give it back as **one zip, laid out exactly like this repo**, so it can be sorted without guessing.
 
-Read [README.md](README.md) and [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) before designing anything. They hold the rules, tokens, components, dust and copy we work to.
+Read [README.md](README.md), [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) and [reference/current-app/README.md](reference/current-app/README.md) before designing anything. The first two hold the rules, tokens, components, dust and copy we work to. The third is the app we already have: the glow card, pills, slide, dust drawings, voice, screenshots of every screen and the critique. Build on it. For every screen, first say what the current app does there, what you keep, what you change and why; in `GPT_NOTES.md` add a line `keeps / changes from the current app: …`.
 
 ## the zip, every time
 

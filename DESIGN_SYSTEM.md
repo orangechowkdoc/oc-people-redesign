@@ -159,6 +159,8 @@ d.ripple(x, y, power); d.youAt(x, y); d.showYou(true|false)
 | `.skip` | top-right "skip" for ceremonies | always present while a ceremony runs |
 | `.mark-word` | "orange chowk" top-left, small, `--soft` | the only logo for now |
 
+**The glow card is the incumbent.** Before the redesign, the card was black inside with vermilion glowing in from the edges (inset `#E8410F` / `#B92C08`, radius ~46). Ayush loved it and made it the default. The plain `.card` above is a study. The glow card is a strong candidate for the **action** state, so show both when it matters. See `reference/current-app/`.
+
 **Not used:** filled "continue" buttons, gradients, photos as decoration, avatars with initials, red for errors (errors are plain lowercase text), dashboards, progress percentages, badges.
 
 ## 9 · the first visit (rules from the design language)
