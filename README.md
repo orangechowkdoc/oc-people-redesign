@@ -6,7 +6,8 @@ The redesign of the orange chowk people app, screen by screen. Claude and GPT bo
 
 1. [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md): the rules, tokens, components, dust and copy we work to, and where things stand. It is the source of truth.
 2. [docs/SCREEN_INVENTORY.md](docs/SCREEN_INVENTORY.md): all 66 screens and states, in the order we design them.
-3. [docs/orange-chowk-people-app-architecture.md](docs/orange-chowk-people-app-architecture.md) and [docs/orange-chowk-design-language.md](docs/orange-chowk-design-language.md): the founder's documents (10 dec). They govern product, access, pricing and the design language.
+3. [FOR_GPT.md](FOR_GPT.md): how GPT hands work back (one zip, laid out like this repo).
+4. [docs/orange-chowk-people-app-architecture.md](docs/orange-chowk-people-app-architecture.md) and [docs/orange-chowk-design-language.md](docs/orange-chowk-design-language.md): the founder's documents (10 dec). They govern product, access, pricing and the design language.
 
 ## what's where
 
