@@ -258,6 +258,16 @@ What these established:
 - **Layout.** The moment line sits in the upper third. The actions are at the bottom, left-aligned for utility moments or in the card for ceremony moments. The dust lives in the band between them, computed from the real positions of the text and buttons.
 - **Copy.** Actions read: "join orange chowk" (primary `.act`) · "explore gatherings and stories" (`.way`) · "been here before? sign in" (`.meta`).
 
+**0.1 f (from GPT, 11 dec):** `f-gpt-single-file.html` is one self-contained file. It draws the dust with WebGL, shows a glowing bead with the lines one by one, then "enter the chowk" and a glimpse of the shelf. It uses Manrope and its own oranges, not Outfit and `--you`, so it needs bringing onto the tokens if chosen.
+
+**1.1 home: three studies from GPT (11 dec), nothing chosen yet.** Each takes `?state=first` (new) and `?state=pass` (going today).
+- a · the record: one shelf find takes the whole stage, and swiping turns the same dust into a chair, a room or a mark. Nav is a pull-up card.
+- b · the story: one real talk told through an object, the chair, with gatherings below.
+- c · the courtyard: "welcome home, Aanya." above the chowk, with four ways in listed (shelf, gatherings, real talks, our people).
+- On a pass day, orange leaves the dust and moves to the glow card at the bottom ("show my pass"), which follows our orange rule.
+- Local to `1.1-home/`, not yet in the system: a pure black ground, the new objects engine (`objects.js`, adapted from dust studies 01) and the card treatments.
+- GPT's question: does home feel more like orange chowk when you meet one thing first, or when you see all four ways in?
+
 **0.2 landing / story** is next: a reading composition built on a real detail from a room (brought / took away / went next), ending in the same three actions.
 
 **Parked idea (3.1b, the pass).** Our own dust code instead of a generic QR:
