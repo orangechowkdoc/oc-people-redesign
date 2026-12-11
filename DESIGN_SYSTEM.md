@@ -294,6 +294,9 @@ What these established:
 - Stories sit centred, like "real talk at Khoj": title, a soft line, a small meta line, page dots just above the card, "← the chowk" centred at the top.
 - **The card's three sizes, from the app's code:** closed = the slim bar with only the three places (`cardBase` 116, used while walking), half = the one line and the places (64; the default at the chowk and on the shelf), full = the card slid up (the `sheet` spring: tap, drag or flick). The card never fades: it only changes size and slides.
 - **Rule: 3D is free.** You can turn the chowk and every shape a full 360°, with no clamps and no spring back, and the dust answers your finger. Let people play with it.
+- **The chowk is for play.** Tapping or dragging it only moves the dust. A flick keeps it turning. Only the "enter the chowk" pill walks you in.
+- **The shelf dot has a job: it is "next".** A soft orange ring breathes out from it. Tap it and it swells as the next story gathers (orange = you + what matters).
+- **The back sign moves like the app's `go()`:** the old line fades and slides away in .5 s, and the new one arrives at 700 ms. The top line stays on through the gate instead of blinking out. Walking back out goes through the gate.
 - **GPT's corner controls stay:** sound in the top-left on every screen; skip only during the ceremony. The top line is ink, not grey.
 
 **0.2 landing / story** is next: a reading composition built on a real detail from a room (brought / took away / went next), ending in the same three actions.

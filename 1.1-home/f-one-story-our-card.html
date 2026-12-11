@@ -24,8 +24,8 @@ button{display:inline-flex;align-items:center;justify-content:center;appearance:
 button:disabled{pointer-events:none;cursor:default}
 button:focus-visible{outline:1px solid #ff5a1f;border-radius:8px}
 svg{width:1.25em;height:1.25em;stroke:currentColor;stroke-width:1.42;fill:none;stroke-linecap:round;stroke-linejoin:round}
-#stage{position:relative;isolation:isolate;overflow:hidden;background:#000;width:100%;height:100%;height:100dvh;touch-action:pinch-zoom;--left:50%;--copy:70%;--unit:390px}
-#particles{position:absolute;width:100%;height:100%;inset:0;display:block;touch-action:pinch-zoom}
+#stage{position:relative;isolation:isolate;overflow:hidden;background:#000;width:100%;height:100%;height:100dvh;touch-action:none;--left:50%;--copy:70%;--unit:390px}
+#particles{position:absolute;width:100%;height:100%;inset:0;display:block;touch-action:none}
 #stage[data-act="court"] #particles{cursor:grab}
 #stage[data-act="court"] #particles:active{cursor:grabbing}
 #top{position:absolute;top:max(env(safe-area-inset-top,0px),clamp(9px,3.4vh,44px));left:max(env(safe-area-inset-left,0px),clamp(9px,3vw,46px));right:max(env(safe-area-inset-right,0px),clamp(12px,4.5vw,52px));display:flex;align-items:center;justify-content:space-between;pointer-events:none;z-index:5}
@@ -44,6 +44,9 @@ svg{width:1.25em;height:1.25em;stroke:currentColor;stroke-width:1.42;fill:none;s
 #bead{inset:0;border-radius:50%;background:radial-gradient(circle at 50% 45%,#ff8a5c 0%,#ff6a33 45%,#ff5a1f 80%,#ff5a1f 100%);box-shadow:0 0 6px #ff5a1f90,0 0 16px 2px #ff5a1f63;transition:transform .25s}
 #light::before{content:"";position:absolute;inset:-670%;border-radius:50%;background:radial-gradient(closest-side,#ff5a1f50 0%,#ff5a1f2d 18%,#ff5a1f0d 49%,transparent 100%)}
 #aura{width:32px;height:32px;border-radius:50%;border:1px solid #ff5a1f;opacity:0;transform:translate(-50%,-50%)}
+#stage[data-act="shelf"]:not(.reading) #spark{pointer-events:auto}
+#stage[data-act="shelf"]:not(.reading) #aura{animation:nextRing 3.2s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes nextRing{0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}35%{opacity:.55}100%{opacity:0;transform:translate(-50%,-50%) scale(1.6)}}
 .text,.choice{position:absolute;left:var(--left);transform:translate(-50%,-50%);text-align:center}
 .text{width:min(97%,700px);top:var(--copy);pointer-events:none}
 .line{font-size:clamp(21px,min(7.36vw,3.52vh),40px);letter-spacing:-.043em;line-height:1.17;font-weight:400;padding:0;margin:0}
@@ -171,7 +174,11 @@ html,body{background:#000!important}
 #stage.reading #shade{pointer-events:auto}
 #stage.reading #reel,#stage.reading #dots{opacity:0!important;pointer-events:none}
 #stage.reading #count{opacity:0}
-#head{transition:opacity .4s}#stage.reading #head{opacity:0!important;pointer-events:none}
+#head{transition:opacity .4s}
+#head{display:grid!important;justify-items:center;align-items:center}#head>*{grid-area:1/1}
+#word,#back{transition:opacity .5s cubic-bezier(.4,0,.2,1),transform .5s cubic-bezier(.4,0,.2,1)}
+#head .gone{opacity:0;pointer-events:none}#back.gone{transform:translateX(-10px)}#word.gone{transform:translateX(10px)}
+#back svg{transition:transform .25s cubic-bezier(.4,0,.2,1)}#back:active svg{transform:translateX(-4px)}#stage.reading #head{opacity:0!important;pointer-events:none}
 #close{position:absolute;right:14px;top:16px;z-index:2;color:var(--sec);width:44px;height:44px}
 #close svg{width:20px;height:20px}
 #page{position:absolute;inset:0;overflow-y:auto;padding:40px 28px calc(env(safe-area-inset-bottom,0px) + 36px);overscroll-behavior:contain;-webkit-user-select:text;user-select:text}
@@ -209,7 +216,7 @@ html,body{background:#000!important}
  </div>
  <header id="head" class="appear">
    <span class="word" id="word">orange chowk</span>
-   <button id="back" hidden><svg viewBox="0 0 24 24"><path d="M21 12H4m7-7-7 7 7 7"/></svg>the chowk</button>
+   <button id="back" class="gone"><svg viewBox="0 0 24 24"><path d="M21 12H4m7-7-7 7 7 7"/></svg>the chowk</button>
    <span id="count" hidden></span>
  </header>
  <button class="appear" id="spark" disabled aria-label="touch the orange dot"><span id="light"><i id="bead"></i></span><i id="aura"></i></button>
@@ -990,8 +997,10 @@ const PAGES={
  pulse:()=>`<h2>pulse</h2><div class="by"><span>the next screen we design</span></div><p class="lede">letters from the room, three at a time.</p>`,
  you:()=>`<h2>Aanya.</h2><div class="by"><span>furniture · jaipur</span></div><p class="lede">your mark, your seats and what you saved.</p><p>the next screen we design.</p>`,
 };
-let cur=0,swap=null,objDrag=0,objAim=0,pendingGo=null,readK=0;
+let cur=0,swap=null,objDrag=0,objAim=0,pendingGo=null,readK=0,spinV=0,dotKick=0;
 
+function headTo(k){const show=$(k),hide=$(k==='back'?'word':'back');if(!show.classList.contains('gone'))return;
+ hide.classList.add('gone');clearTimeout(headTo.t);headTo.t=setTimeout(()=>show.classList.remove('gone'),calm?0:700)}
 function appear(name,a){
  const el=$(name),value=Math.round(clamp(a)*1000)*.001;
  if(ui[name]!==value){
@@ -1098,11 +1107,11 @@ function setPhase(name){
  shelf:'the shelf. swipe up for the next story.'};
  $('spoken').textContent=says[name];setLine();
  if(typeof setBase==='function'){const b=(name==='court'||name==='shelf')?64:116;const C=$('card');C.classList.toggle('at-rest',b===116);C.classList.toggle('opens',b===64);sheet.on=b===64;if(Math.abs(cardBase-b)>.5)setBase(b)}
- active('spark',name==='wait'||(name==='court'&&!pass));active('prompt',name==='wait');
+ active('spark',name==='wait'||name==='shelf');active('prompt',name==='wait');
  active('skip',name==='opening'||name==='wait'||name==='parting');
  spark.setAttribute('aria-label',name==='court'?'enter the chowk':'touch the orange dot');
  const onShelf=name==='shelf'||name==='through';
- $('word').hidden=onShelf||name==='out';$('back').hidden=!(name==='shelf');$('count').hidden=!(name==='shelf');
+ headTo(onShelf?'back':'word');
  if(name==='shelf'){if(pendingGo!==null){swap={from:0,to:pendingGo,t0:performance.now()};cur=pendingGo;pendingGo=null}showStory(cur,false)}
  request();
 }
@@ -1159,7 +1168,9 @@ function step(dt){
    if(p===1){time=8.2;setPhase('court')}
  }else if(phase==='shelf'){
  }
+ if(!press&&spinV){if(phase==='court')targetYaw+=spinV*dt*60;else if(phase==='shelf')objAim+=spinV*dt*60;spinV*=Math.exp(-dt*1.4);if(Math.abs(spinV)<.0004)spinV=0}
  objDrag+=(objAim-objDrag)*(1-Math.exp(-dt*6));
+ dotKick*=Math.exp(-dt*2.2);
  readK=passPr;
  force+=(desired-force)*(1-Math.exp(-dt*(desired>force?7.5:3.8)));
  if(!press)desired*=Math.exp(-dt*2.9);
@@ -1197,7 +1208,7 @@ function paint(){
  const waiting=phase==='wait',invited=phase==='court',tap=phase==='parting'&&!calm,age=drift-downBeat;
  const birth=fade(2.18,2.96,t);
  const scale=calm?1:(.982+.055*sin(beat*2.2))+(tap?.33*fade(0,.27,age)*fade(.91,.21,age):0);
- const diameter=max(9,min(16,size*fitK*.031))*(1-.355*wide+.057*home)*(1-.3*rk);
+ const diameter=max(9,min(16,size*fitK*.031))*(1-.355*wide+.057*home)*(1-.3*rk)*(1+.55*dotKick*dotKick);
  spark.style.transform='translate3d('+dotX.toFixed(2)+'px,'+dotY.toFixed(2)+'px,0)';
  if(spark.dataset.ball!==diameter.toFixed(2)){spark.dataset.ball=diameter.toFixed(2);spark.style.setProperty('--ball',diameter.toFixed(2)+'px')}
  light.style.transform='translate(-50%,-50%) scale('+(birth*scale).toFixed(4)+')';
@@ -1230,13 +1241,13 @@ function paint(){
  const cardA=cardShown?min(1,(performance.now()-cardShown)/900):0;
  appear('card',cardA);fv.style.opacity=String(cardA);
  if(cardA>0)cardLight(calm?0:drift);
- appear('head',max(homeIn,shelfIn));
+ appear('head',(phase==='through'||phase==='out')?1:max(homeIn,shelfIn));
 }
 function reelFade(){const q=clamp((performance.now()-swap.t0)/1300);return q<.3?1-q/.3:fade(.45,.8,q)}
 function request(){if(!frame&&!document.hidden)frame=requestAnimationFrame(tick)}
 function tick(ms){
  frame=0;if(document.hidden)return;
- const idle=(phase==='wait'||phase==='court'||(phase==='shelf'&&!swap))&&elapsed>1.5&&!sheet.raf&&!setBase.r&&!sheet.drag;
+ const idle=(phase==='wait'||phase==='court'||(phase==='shelf'&&!swap))&&elapsed>1.5&&!spinV&&dotKick<.01&&!sheet.raf&&!setBase.r&&!sheet.drag;
  const gap=last?max(0,ms-last):0;
  const interval=(idle&&!press&&force<.02&&Math.abs(objAim)<.01)?30:(gpu?0:28);
  if(last&&gap<interval&&!calm){request();return}
@@ -1279,8 +1290,9 @@ function showStory(i,moving=true){
  $('count').textContent=(i+1)+' / '+STORIES.length;
  document.querySelectorAll('#dots i').forEach((d,j)=>d.classList.toggle('on',j===i));
 }
-function go(i){
+function go(i,byDot){
  if(phase!=='shelf'||i<0||i>=STORIES.length||i===cur)return;
+ dotKick=1;
  if(swap&&performance.now()-swap.t0<500)return;
  swap={from:cur,to:i,t0:performance.now()};cur=i;
  sound.cue('home');
@@ -1347,7 +1359,7 @@ $('sound').addEventListener('click',()=>{
 });
 if(!(window.AudioContext||window.webkitAudioContext))$('sound').style.visibility='hidden';
 $('prompt').addEventListener('click',greet);
-spark.addEventListener('click',()=>{if(phase==='wait'||phase==='opening')greet();else if(phase==='court')enter()});
+spark.addEventListener('click',()=>{if(phase==='wait'||phase==='opening')greet();else if(phase==='shelf')go((cur+1)%STORIES.length,true)});
 $('skip').addEventListener('click',finish);
 
 /* gestures: drag the chowk to look around, swipe up to walk in; on the shelf, swipe up and down through the stories */
@@ -1356,14 +1368,15 @@ function movePointer(e){
  if(calm||!press||e.pointerId!==press.id)return;
  desired=.93;
  const dx=e.clientX-press.x,dy=e.clientY-press.y;
- if(phase==='court')targetYaw=press.orbit+dx/size*1.52;   // rule (11 dec): 360, never clamped
+ press.lt=press.mt||press.t;press.lx=press.mx??press.x;press.mt=performance.now();press.mx=e.clientX;
+ if(phase==='court')targetYaw=press.orbit+dx/size*3;   // rule (11 dec): 360, never clamped
  if(phase==='shelf'){
-   objAim=press.spin+dx/size*1.4;
+   objAim=press.spin+dx/size*2.6;
    const r=$('reel');r.style.transform='translateY('+(dy*.25).toFixed(1)+'px)';
  }
 }
 stage.addEventListener('pointerdown',e=>{
- keyboard=false;
+ keyboard=false;spinV=0;
  if(stage.classList.contains('reading')||e.target.closest('button,a,#card')||!e.isPrimary||e.button!==0)return;
  press={id:e.pointerId,x:e.clientX,y:e.clientY,orbit:targetYaw,spin:objAim,t:performance.now()};
  movePointer(e);
@@ -1374,7 +1387,8 @@ function release(e){
  const p=press;press=null;desired=0;$('reel').style.transform='';
  if(e.type!=='pointerup')return;
  const dx=Math.abs(p.x-e.clientX),dy=p.y-e.clientY;
- if(phase==='court'&&dy>max(38,h*.06)&&dy>dx*1.75)enter();
+ // a flick keeps the turn going (rule: 3d is free, let them play)
+ if(phase==='court'||phase==='shelf'){const ms=max(16,performance.now()-p.lt),v=(e.clientX-p.lx)/ms;spinV=Math.abs(v)>.15?v*16/size*(phase==='court'?3:2.6):0}
  if(phase==='shelf'&&Math.abs(dy)>max(44,h*.06)&&Math.abs(dy)>dx*1.4)go(cur+(dy>0?1:-1));
 }
 for(const action of ['pointerup','pointercancel'])stage.addEventListener(action,release);
