@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0907">
+<title>0.1 c · the sentence</title>
+<link rel="stylesheet" href="../system/tokens.css">
+<style>
+  /* option c · the least ceremony. the words are there at once; your dot is the full stop.
+     the chowk is a ground you stand on, seen from eye level. */
+  .words{position:fixed;left:var(--gutter);right:var(--gutter);top:calc(env(safe-area-inset-top) + 110px)}
+  .words .moment{font-size:clamp(34px,10vw,44px)}
+  .stop{display:inline-block;width:.24em;height:.24em;border-radius:50%;background:var(--you);margin-left:.04em;vertical-align:baseline;
+    box-shadow:0 0 18px 2px rgba(255,90,31,.35)}
+  .words .sub{margin-top:var(--s3);max-width:30ch}
+  .end{position:fixed;left:var(--gutter);right:var(--gutter);bottom:calc(env(safe-area-inset-bottom) + 18px);display:flex;flex-direction:column;gap:var(--s1);align-items:flex-start}
+  .end .act{justify-content:space-between}
+  .end .meta button{color:var(--soft);min-height:var(--tap);padding:0 6px;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:5px}
+  .arrow{width:18px;height:18px}
+</style>
+</head>
+<body>
+<canvas class="dust" id="dust" aria-hidden="true"></canvas>
+<div class="mark-word">orange chowk</div>
+
+<div class="words">
+  <p class="moment">every dot, a creative.<br>the orange one is you<span class="stop" aria-hidden="true"></span></p>
+  <p class="sub">a community of india's creatives, meeting in small rooms in many cities.</p>
+</div>
+
+<div class="end">
+  <button class="act" type="button">join orange chowk
+    <svg class="arrow" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M3 9h12M10 4l5 5-5 5"/></svg></button>
+  <button class="way" type="button">explore gatherings and stories</button>
+  <p class="meta">been here before? <button type="button">sign in</button></p>
+</div>
+
+<script src="../system/dust.js"></script>
+<script>
+const d=Dust(document.getElementById('dust'),{n:1300,seed:5});
+d.showYou(false); // here your dot lives in the sentence
+// the ground sits between the words and the actions, never behind a control
+const b=()=>{const w=document.querySelector('.words').getBoundingClientRect(),e=document.querySelector('.end').getBoundingClientRect();
+  const cy=w.bottom+28;return{cy,r:Math.max(60,e.top-28-cy)}};
+d.place('field',{box:b()});
+d.form('horizon',{intent:'explore',box:b(),stagger:.25});
+addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;d.ripple(e.clientX,e.clientY,.6)});
+</script>
+</body>
+</html>

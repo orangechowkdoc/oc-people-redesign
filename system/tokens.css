@@ -1,0 +1,96 @@
+/* orange chowk · redesign 5 · shared system (grows screen by screen)
+   source: docs/orange-chowk-design-language.md (10 dec 2026)
+   colours by purpose, dark first; light mode to follow from the same names. */
+
+@font-face{font-family:"Outfit";font-style:normal;font-weight:300 500;font-display:swap;
+  src:url("fonts/outfit-latin.woff2") format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+20B9,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Outfit";font-style:normal;font-weight:300 500;font-display:swap;
+  src:url("fonts/outfit-latin-ext.woff2") format("woff2");
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+20A0-20C4,U+2C60-2C7F,U+A720-A7FF}
+
+:root{
+  color-scheme:dark;
+  /* ground and ink */
+  --ground:#0a0907;          /* warm near-black, the night of the chowk */
+  --lift:#13110e;            /* the card, one step up from the ground */
+  --ink:#f2eee5;             /* warm ivory: titles, names, the dust */
+  --soft:#b9b2a8;            /* secondary text, ~9:1 on ground */
+  --quiet:#8c867d;           /* hints and meta, ~5.3:1 on ground, never below this */
+  --line:#2e2a25;            /* hairlines */
+  --line-strong:#4a453e;     /* outlines of controls */
+  /* attention */
+  --you:#ff5a1f;             /* your dot, and what is waiting for you */
+  --you-soft:rgba(255,90,31,.16);
+
+  /* type: one family, three weights, few sizes */
+  --font:"Outfit",system-ui,sans-serif;
+  --t-moment:clamp(30px,8.6vw,38px);   /* a moment's line */
+  --t-title:26px;                      /* a screen's title */
+  --t-body:17px;                       /* reading and actions */
+  --t-small:14px;                      /* meta, hints */
+  --lh-tight:1.12; --lh-body:1.5;
+  --track-moment:-.035em; --track-title:-.025em;
+
+  /* space: tight groups, generous separation */
+  --s1:6px; --s2:12px; --s3:20px; --s4:32px; --s5:52px; --s6:84px;
+  --gutter:24px;
+
+  /* motion follows intent */
+  --ease-out:cubic-bezier(.16,1,.3,1);
+  --ease-soft:cubic-bezier(.4,0,.2,1);
+  --t-fn:320ms;        /* functional: tabs, back, the pass. never block a tap */
+  --t-explore:1200ms;  /* exploratory: a formation opening into content */
+  --t-ceremony:2800ms; /* ceremonial: a mark taking shape, the first welcome */
+
+  /* touch */
+  --tap:48px;
+  --radius-card:30px;
+  --radius-pill:999px;
+}
+
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--ground);color:var(--ink);font:300 var(--t-body)/var(--lh-body) var(--font);
+  -webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+::selection{background:var(--you);color:var(--ground)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:4px;border-radius:6px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+a{color:inherit}
+
+/* ---------- shared components (named once, reused on every screen) ---------- */
+
+/* the dust ground: the canvas sits under everything and never holds a control */
+.dust{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+
+/* moment line: few words, room to land */
+.moment{font-size:var(--t-moment);line-height:var(--lh-tight);letter-spacing:var(--track-moment);font-weight:300;text-wrap:balance}
+.moment b{font-weight:500}
+.sub{font-size:var(--t-body);color:var(--soft);font-weight:300}
+.meta{font-size:var(--t-small);color:var(--quiet);font-weight:300}
+
+/* primary action: one commitment, outlined, full width. orange is never spent on it by default */
+.act{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:56px;padding:0 24px;
+  border:1px solid var(--line-strong);border-radius:var(--radius-pill);font-size:var(--t-body);font-weight:400;color:var(--ink);
+  transition:border-color var(--t-fn) var(--ease-out),background var(--t-fn) var(--ease-out),transform 120ms var(--ease-out)}
+.act:active{transform:scale(.98);background:rgba(242,238,229,.06);border-color:var(--ink)}
+/* the quiet way: a text link that names its destination */
+.way{display:inline-flex;align-items:center;gap:8px;min-height:var(--tap);font-size:var(--t-body);color:var(--soft);font-weight:300;
+  text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:6px;text-decoration-thickness:1px}
+.way:active{color:var(--ink)}
+
+/* the bottom card: action · explore · resting (design language §03) */
+.card{position:fixed;left:0;right:0;bottom:0;background:var(--lift);border-top:1px solid var(--line);
+  border-radius:var(--radius-card) var(--radius-card) 0 0;
+  padding:var(--s3) var(--gutter) calc(var(--s3) + env(safe-area-inset-bottom));
+  transform:translateY(105%);transition:transform 520ms var(--ease-out)}
+.card.on{transform:none}
+
+.skip{position:fixed;top:calc(env(safe-area-inset-top) + 8px);right:12px;min-height:var(--tap);padding:0 12px;
+  font-size:var(--t-small);color:var(--quiet);z-index:5}
+.mark-word{position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:var(--gutter);min-height:var(--tap);display:flex;align-items:center;
+  font-size:var(--t-small);color:var(--soft);letter-spacing:-.01em;z-index:5}
+
+@media (prefers-reduced-motion:reduce){
+  :root{--t-fn:0ms;--t-explore:0ms;--t-ceremony:0ms}
+  .card{transition:none}
+}
