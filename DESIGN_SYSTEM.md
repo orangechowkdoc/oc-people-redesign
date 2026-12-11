@@ -268,6 +268,34 @@ What these established:
 - Local to `1.1-home/`, not yet in the system: a pure black ground, the new objects engine (`objects.js`, adapted from dust studies 01) and the card treatments.
 - GPT's question: does home feel more like orange chowk when you meet one thing first, or when you see all four ways in?
 
+**Decided (Ayush, 11 dec), later the same day:**
+- **Dust is GPT's, and it is used everywhere:** GPT's engines, plus their dust colour (warm ivory on pure black). That means `1.1-home/objects.js` for the courtyard, disc, chair, room and mark, and f's WebGL field for the first encounter. Everything else is ours: Outfit, our ink/soft/quiet, `--you` #ff5a1f, our cards and buttons. Where the dust is drawn, the ground is pure black (#000) so the canvas has no seam.
+- **Ayush loves f.** 0.1 g is f with our type and orange; its dust is unchanged.
+- **The home flow (1.1 d):**
+  - Home is the courtyard, drawn big like b, with the greeting, "enter the chowk" and today's one important thing (the next gathering, or the glow card with the pass on a pass day).
+  - "enter the chowk" walks you in, and the dust becomes the disc.
+  - The shelf is full-screen stories like reels: the disc (playlist), then the chair (real talk), then the room (gathering), then the mark (our people). You swipe up through them.
+  - "← the chowk" walks you back out.
+- **The app view:** `app.html` runs the studies full screen and joins the open screen to home. The notch on the right edge switches options.
+
+**Decided (Ayush, 11 dec), evening: one dust, one story (1.1 e, now the default in `app.html`):**
+- **One dust rule.** f's WebGL dust carries the whole journey. objects.js is no longer drawn as a second canvas: GPT's chair, woodshop room and six-fold mark are rebuilt as extra point groups inside f's engine, so they share its grain, blur, light and colour.
+- **The chowk is home.** It is the same chowk the open screen parts into, so there is no stitch. First visit: the full opening, then the chowk. Returning visit: a short 2.4 s settle into the chowk.
+- **Entering is f's own gate walk** (4 s through the arch onto the disc). Leaving is the same shot in reverse (3.3 s). Nothing cuts.
+- **The shelf is reels on one stage.** Swipe up or down. The old story's dust loosens outward while the new one gathers, over 1.3 s. Order: disc (playlist), chair (real talk), woodshop (gathering), mark (our people). Drag sideways to turn the object.
+- **The story page** is our lift card from 38% down. The object stays visible above it, smaller and higher. It has a title, a meta line, a hairline, a lede (21 px), the body (17/1.62), a pull quote (24 px, left rule), and an end row with a "save for later" pill and "next on the shelf" (a link that walks to the next story).
+- **The tabs stay** (home, pulse, you) at the chowk and on the shelf, with icons, so you can move around without walking out first.
+- **On a pass day** orange leaves the chowk and lives in the glow card only.
+- d (two canvases) is kept as a study and is superseded by e.
+
+**Decided (Ayush, 11 dec), night: hybrid. The app's interactions come over exactly (1.1 f, now the default):**
+- The way we work: the interactions we worked hard on in the current app (`reference/current-app/`) are lifted **as code**, not redrawn, and the new design grows around them.
+- In f, from `demo/app-one.html` and `demo/oc-people.js`, unchanged: the card's box (`--ct` = height − 190 − safe bottom, 8 px in, radius 46, transparent); its hairline of light (`makeEdge`, `buildEdges`, `border`, `warmRGB`, drawn on `#fx`); the grip; the 17 px card line; the nav with the three tab icons (dust that closes into a line on the tab you're on); and opening by sliding the same card up to 91 px under the safe area.
+- Stories sit centred, like "real talk at Khoj": title, a soft line, a small meta line, page dots just above the card, "← the chowk" centred at the top.
+- **The card's three sizes, from the app's code:** closed = the slim bar with only the three places (`cardBase` 116, used while walking), half = the one line and the places (64; the default at the chowk and on the shelf), full = the card slid up (the `sheet` spring: tap, drag or flick). The card never fades: it only changes size and slides.
+- **Rule: 3D is free.** You can turn the chowk and every shape a full 360°, with no clamps and no spring back, and the dust answers your finger. Let people play with it.
+- **GPT's corner controls stay:** sound in the top-left on every screen; skip only during the ceremony. The top line is ink, not grey.
+
 **0.2 landing / story** is next: a reading composition built on a real detail from a room (brought / took away / went next), ending in the same three actions.
 
 **Parked idea (3.1b, the pass).** Our own dust code instead of a generic QR:
