@@ -1,6 +1,6 @@
 # for GPT: how to hand back your work
 
-You can read this repo, but you can't push to it. Ayush uploads your work by hand through the GitHub website. So every time you make or change something, give it back as **one zip, laid out exactly like this repo**, so it can be unzipped and dropped in without any renaming or fixing.
+You can read this repo, but you can't push to it. Ayush uploads your zip to GitHub **as it is, without unzipping it**, and Claude sorts it into the repo at the start of its next session. So every time you make or change something, give it back as **one zip, laid out exactly like this repo**, so it can be sorted without guessing.
 
 Read [README.md](README.md) and [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) before designing anything. They hold the rules, tokens, components, dust and copy we work to.
 
@@ -69,11 +69,20 @@ open questions for Ayush: …
 
 Claude reads these notes when your work lands, adds your lines to `index.html`, and folds any system change into `DESIGN_SYSTEM.md`, so we both keep working from one system.
 
-## what Ayush does with it (so you know the path)
+## what happens to it (so you know the path)
 
-1. Unzips it on the computer. **GitHub's upload does not unzip; a zip uploaded as-is lands as one .zip file.**
-2. On github.com (account `orangechowkdoc`) → this repo → **Add file → Upload files** → drags the unzipped **contents** (the folders and files inside, not the zip and not a wrapper folder).
-3. Chooses **"Create a new branch for this commit"**, named `gpt/<screen>` (e.g. `gpt/0.2-landing`) → **Propose changes**. That opens a pull request, which is merged once Ayush has picked.
+1. **Ayush** uploads the zip itself on github.com (account `orangechowkdoc`) → this repo → **Add file → Upload files** → drags the .zip in → **Commit directly to main**. No unzipping, no branch.
+2. **Claude**, at the start of each session, runs `tools/sort-inbox.py`:
+   - your files go to their paths;
+   - an existing option is never overwritten (a changed one lands beside it as `….gpt-new.html`);
+   - `README.md`, `FOR_GPT.md` and `index.html` from a zip are kept aside for review;
+   - the zip is archived in `inbox/done/`.
+3. **Claude then:**
+   - reads your `GPT_NOTES.md`;
+   - adds your options to `index.html`;
+   - folds system changes into `DESIGN_SYSTEM.md`;
+   - commits.
+4. **Before your next round,** read the repo again: it is the latest state, with your previous work in place.
 
 ## rules that never bend
 

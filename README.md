@@ -6,7 +6,7 @@ The redesign of the orange chowk people app, screen by screen. Claude and GPT bo
 
 1. [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md): the rules, tokens, components, dust and copy we work to, and where things stand. It is the source of truth.
 2. [docs/SCREEN_INVENTORY.md](docs/SCREEN_INVENTORY.md): all 66 screens and states, in the order we design them.
-3. [FOR_GPT.md](FOR_GPT.md): how GPT hands work back (one zip, laid out like this repo).
+3. [FOR_GPT.md](FOR_GPT.md): how GPT hands work back (one zip, laid out like this repo, uploaded as it is).
 4. [docs/orange-chowk-people-app-architecture.md](docs/orange-chowk-people-app-architecture.md) and [docs/orange-chowk-design-language.md](docs/orange-chowk-design-language.md): the founder's documents (10 dec). They govern product, access, pricing and the design language.
 
 ## what's where
@@ -38,7 +38,12 @@ Then open http://localhost:8767 on the phone simulator (iPhone 17, 402×874) or 
 - **Never edit another option in place.** Add a new letter instead (d, e…), so every iteration stays visible.
 - **The system grows, it doesn't fork.** If a screen needs something more than one screen will use (a colour, a component, a dust form), add it to `system/` and describe it in `DESIGN_SYSTEM.md` in the same commit.
 - **Decisions go into `DESIGN_SYSTEM.md` §12 ("where we are")**, with the date and who decided. Ayush's decisions win over anything older.
-- **Branches.** `main` holds what Ayush has seen. Claude works on `claude/<screen>`, GPT on `gpt/<screen>`, and these are merged after Ayush looks.
+- **GPT's work arrives as zips.** Ayush uploads each zip straight to `main`, without unzipping it.
+- **Claude, at the start of every session:**
+  1. `git pull`
+  2. `python3 -I tools/sort-inbox.py`, to look first
+  3. `python3 -I tools/sort-inbox.py --go`
+  4. Read `inbox/done/<zip>/GPT_NOTES.md`, add the options to `index.html`, fold any system change into `DESIGN_SYSTEM.md`, then commit ("sort gpt zip: …") and push.
 - **Commits.** One plain sentence saying what changed, e.g. "0.2 landing: options a–c".
 
 ## rules that never bend
